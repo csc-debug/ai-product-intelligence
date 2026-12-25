@@ -23,8 +23,8 @@ APP_DIR = Path(__file__).resolve().parent
 DATA_DIR = APP_DIR / "data"
 DB_PATH = DATA_DIR / "portfolio_demo.db"
 BACKUP_DIR = DATA_DIR / "backups"
-USER_AGENT = "AIProductIntelligencePortfolioDemo/1.5"
-APP_VERSION = "1.5"
+USER_AGENT = "AIProductIntelligencePortfolioDemo/1.6"
+APP_VERSION = "1.6"
 SCHEMA_VERSION = 5
 DICTIONARY_VERSION = "DICT-1.1"
 
@@ -32,51 +32,73 @@ st.set_page_config(page_title="AI Product Intelligence Platform", page_icon="�
 
 st.markdown("""
 <style>
-/* Compact, left-aligned dashboard canvas */
-.block-container {padding-top:.75rem !important; padding-bottom:1.25rem !important; max-width:100% !important; padding-left:1.35rem !important; padding-right:1.35rem !important;}
+/* Apple-inspired: compact navigation, soft surfaces, gentle curves */
+body, [data-testid="stAppViewContainer"], [data-testid="stSidebar"] {font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;}
+.block-container {padding-top:1.05rem !important; padding-bottom:1.35rem !important; max-width:100% !important; padding-left:1.45rem !important; padding-right:1.45rem !important;}
 [data-testid="stAppViewBlockContainer"] {max-width:100% !important;}
-[data-testid="stSidebar"] {background:#f7fafb; border-right:1px solid rgba(120,140,160,.22);}
-[data-testid="stSidebar"] > div:first-child {padding-top:.65rem;}
+[data-testid="stSidebar"] {background:#F7F9FC; border-right:1px solid #E7ECF2; min-width:16.25rem !important; max-width:16.25rem !important; width:16.25rem !important;}
+[data-testid="stSidebar"] > div:first-child {padding-top:.75rem;}
 [data-testid="stSidebar"] [data-testid="stRadio"] > label {display:none;}
-[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] {gap:6px !important;}
+[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] {gap:5px !important;}
 [data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label {
-    box-sizing:border-box; width:100%; min-height:40px; padding:.55rem .75rem !important;
-    margin:0 !important; border:1px solid #dce7eb; border-radius:10px;
-    background:#fff; transition:background .15s ease,border-color .15s ease;
+    box-sizing:border-box; width:100%; min-height:37px; padding:.48rem .72rem !important;
+    margin:0 !important; border:1px solid transparent; border-radius:12px;
+    background:transparent; transition:background .16s ease,border-color .16s ease,transform .16s ease;
 }
-[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label:hover {background:#edf8f8; border-color:#8bc8c9;}
-[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) {background:#e4f5f4; border:1px solid #55aeb0; color:#155e63; font-weight:700;}
+[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label:hover {background:#EEF3F8; border-color:#E2E8F0;}
+[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) {background:#E8F2FB; border:1px solid #D3E4F5; color:#174A73; font-weight:650;}
 [data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label > div:first-child {display:none !important;}
-[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label p {font-size:.91rem; margin:0;}
-[data-testid="stSidebar"] hr {margin:.55rem 0 !important;}
-.overview-banner {
-    display:flex; align-items:center; justify-content:space-between; gap:1rem;
-    box-sizing:border-box; width:100%; min-height:132px; overflow:hidden;
-    padding:1rem 1.25rem; margin:0 0 1rem 0; border-radius:18px;
-    background:linear-gradient(115deg,#102b46,#174d68 58%,#287c83); color:#fff;
+[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label p {font-size:.86rem; margin:0;}
+[data-testid="stSidebar"] hr {margin:.6rem 0 !important; border-color:#E8EDF3;}
+.sidebar-brand {padding:.2rem .15rem .35rem;}
+.sidebar-brand-kicker {font-size:.68rem; letter-spacing:.14em; font-weight:750; color:#7A8BA0; margin:0 0 .18rem 0;}
+.sidebar-brand-title {font-size:1.16rem; line-height:1.16; letter-spacing:-.025em; font-weight:760; color:#1D3553; margin:0;}
+.sidebar-brand-subtitle {font-size:.74rem; line-height:1.35; color:#7A8798; margin:.34rem 0 0 0;}
+/* Keep Streamlit's sidebar collapse/expand affordances visible in both states. */
+[data-testid="stSidebarCollapseButton"], [data-testid="stSidebarExpandButton"], [data-testid="collapsedControl"] {
+    display:flex !important; visibility:visible !important; opacity:1 !important; pointer-events:auto !important; z-index:100001 !important;
 }
-.overview-banner-copy {flex:0 1 36%; min-width:240px; display:flex; flex-direction:column; justify-content:center;}
-.overview-banner .eyebrow {font-size:.70rem; letter-spacing:.13em; text-transform:uppercase; font-weight:700; opacity:.84; margin:0 0 7px 0;}
-.overview-banner h1 {font-size:clamp(1.35rem,1.85vw,1.8rem); line-height:1.1 !important; font-weight:700; margin:0 0 7px 0 !important; padding:0 !important; color:#fff; overflow-wrap:anywhere;}
-.overview-banner .banner-subtitle {color:rgba(255,255,255,.9); font-size:.88rem; line-height:1.3; margin:0;}
-.overview-banner-kpis {flex:1 1 64%; min-width:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.6rem; align-items:stretch;}
-.overview-kpi {box-sizing:border-box; min-width:0; min-height:88px; display:flex; flex-direction:column; justify-content:center; padding:.72rem .75rem; border:1px solid rgba(255,255,255,.22); border-radius:12px; background:rgba(255,255,255,.09);}
-.overview-kpi-label {font-size:.70rem; line-height:1.25; font-weight:650; color:rgba(255,255,255,.9); overflow-wrap:anywhere;}
-.overview-kpi-value {font-size:1.55rem; line-height:1.15; font-weight:750; color:#fff; margin-top:.35rem; font-variant-numeric:tabular-nums;}
-@media (max-width:1100px) {.overview-banner {align-items:stretch; flex-direction:column; gap:.8rem;} .overview-banner-copy {min-width:0;} .overview-banner-kpis {flex:1 1 auto; width:100%;}}
-@media (max-width:720px) {.block-container {padding-left:.8rem !important; padding-right:.8rem !important;} .overview-banner {padding:1rem;} .overview-banner-kpis {grid-template-columns:repeat(2,minmax(0,1fr));}}
-.hero {padding:.72rem 1.15rem; border-radius:16px; background:linear-gradient(115deg,#102b46,#174d68 58%,#287c83); color:white; margin:0 0 1rem 0;}
-.hero .eyebrow {font-size:.70rem;letter-spacing:.13em;text-transform:uppercase;font-weight:700;opacity:.82;margin-bottom:.25rem;}
-.hero h1 {font-size:1.55rem;line-height:1.1;margin:.15rem 0 .35rem;color:white;}
-.hero p {color:rgba(255,255,255,.88);margin:0;font-size:.93rem;line-height:1.3;}
-.soft-card {border:1px solid rgba(125,145,165,.25);border-radius:12px;padding:.8rem .9rem;background:rgba(125,145,165,.045);min-height:92px;}
+[data-testid="stSidebarCollapseButton"] button, [data-testid="stSidebarExpandButton"] button, [data-testid="collapsedControl"] button {display:flex !important; visibility:visible !important; opacity:1 !important;}
+.overview-banner {
+    display:flex; flex-direction:column; gap:.82rem; box-sizing:border-box; width:100%;
+    padding:1.05rem 1.25rem .95rem; margin:.15rem 0 1rem 0; border-radius:22px;
+    background:linear-gradient(118deg,#173653 0%,#20566D 58%,#287E82 100%); color:#fff;
+    box-shadow:0 10px 28px rgba(26,58,82,.10); overflow:hidden;
+}
+.overview-banner-top {display:grid; grid-template-columns:minmax(230px,.88fr) minmax(0,1.62fr); gap:1.15rem; align-items:center;}
+.overview-banner-copy {min-width:0; display:flex; flex-direction:column; justify-content:center;}
+.overview-banner .eyebrow {font-size:.68rem; letter-spacing:.15em; text-transform:uppercase; font-weight:750; color:rgba(224,244,250,.82); margin:0 0 6px 0;}
+.overview-banner h1 {font-size:clamp(1.45rem,2vw,1.9rem); line-height:1.08 !important; letter-spacing:-.035em; font-weight:740; margin:0 0 7px 0 !important; padding:0 !important; color:#fff; overflow-wrap:anywhere;}
+.overview-banner .banner-subtitle {color:rgba(244,250,252,.88); font-size:.88rem; line-height:1.35; margin:0; overflow-wrap:anywhere;}
+.overview-kpi-group {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); min-width:0; margin-top:.42rem; border:1px solid rgba(255,255,255,.22); border-radius:17px; background:rgba(255,255,255,.10); overflow:hidden;}
+.overview-kpi {box-sizing:border-box; min-width:0; min-height:83px; display:flex; flex-direction:column; justify-content:center; padding:.72rem .78rem;}
+.overview-kpi + .overview-kpi {border-left:1px solid rgba(255,255,255,.18);}
+.overview-kpi-label {font-size:.68rem; line-height:1.25; font-weight:650; color:rgba(239,249,250,.88); overflow-wrap:anywhere;}
+.overview-kpi-value {font-size:1.48rem; line-height:1.12; font-weight:740; color:#fff; margin-top:.32rem; font-variant-numeric:tabular-nums;}
+.overview-stage-rail {display:flex; flex-wrap:wrap; align-items:center; gap:.42rem; padding-top:.72rem; border-top:1px solid rgba(255,255,255,.17);}
+.overview-stage {font-size:.72rem; line-height:1.2; font-weight:650; color:#F1FAFC; padding:.38rem .68rem; border-radius:999px; border:1px solid rgba(231,249,250,.24); background:rgba(255,255,255,.09); white-space:nowrap;}
+.overview-stage-arrow {font-size:.8rem; color:rgba(225,246,248,.75);}
+@media (max-width:1100px) {.overview-banner-top {grid-template-columns:1fr; gap:.8rem;} .overview-kpi-group {margin-top:0;} }
+@media (max-width:720px) {
+    .block-container {padding-left:.8rem !important; padding-right:.8rem !important;}
+    [data-testid="stSidebar"] {min-width:15rem !important; max-width:15rem !important; width:15rem !important;}
+    .overview-banner {padding:1rem; border-radius:18px;}
+    .overview-kpi-group {grid-template-columns:repeat(2,minmax(0,1fr));}
+    .overview-kpi:nth-child(3) {border-left:0; border-top:1px solid rgba(255,255,255,.18);}
+    .overview-kpi:nth-child(4) {border-top:1px solid rgba(255,255,255,.18);}
+}
+.hero {padding:.78rem 1.15rem; border-radius:18px; background:linear-gradient(118deg,#173653,#20566D 58%,#287E82); color:white; margin:0 0 1rem 0;}
+.hero .eyebrow {font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;font-weight:750;opacity:.82;margin-bottom:.25rem;}
+.hero h1 {font-size:1.55rem;line-height:1.1;margin:.15rem 0 .35rem;color:white;letter-spacing:-.025em;}
+.hero p {color:rgba(255,255,255,.88);margin:0;font-size:.93rem;line-height:1.35;}
+.soft-card {border:1px solid #E6EBF1;border-radius:16px;padding:.85rem .95rem;background:#FAFBFD;min-height:92px;}
 .soft-card .num {font-size:.72rem;letter-spacing:.1em;color:#43818d;font-weight:700;}
 .soft-card h3 {font-size:1rem;margin:.35rem 0;}
 .soft-card p {font-size:.85rem;color:#718096;margin:0;}
-div[data-testid="stMetric"] {background:rgba(125,145,165,.045);border:1px solid rgba(125,145,165,.16);padding:.55rem .75rem;border-radius:11px;}
-.stButton>button,.stFormSubmitButton>button {border-radius:9px;font-weight:600;min-height:2.5rem;}
+div[data-testid="stMetric"] {background:#F8FAFC;border:1px solid #E7ECF2;padding:.62rem .78rem;border-radius:14px;}
+.stButton>button,.stFormSubmitButton>button {border-radius:12px;font-weight:600;min-height:2.45rem;}
 .section-label {font-size:.75rem;letter-spacing:.1em;text-transform:uppercase;color:#43818d;font-weight:750;margin-bottom:.25rem;}
-.data-panel {border:1px solid rgba(125,145,165,.24);border-radius:14px;padding:1rem 1.1rem;background:rgba(125,145,165,.035);}
+.data-panel {border:1px solid #E6EBF1;border-radius:16px;padding:1rem 1.1rem;background:#FBFCFE;}
 .kpi-note {font-size:.78rem;color:#718096;}
 </style>
 """, unsafe_allow_html=True)
@@ -926,12 +948,20 @@ def overview_banner(phase, title, subtitle, items):
         )
     st.markdown(
         '<section class="overview-banner">'
+        '<div class="overview-banner-top">'
         '<div class="overview-banner-copy">'
         f'<div class="eyebrow">{html_lib.escape(str(phase))}</div>'
         f'<h1>{html_lib.escape(str(title))}</h1>'
         f'<p class="banner-subtitle">{html_lib.escape(str(subtitle))}</p>'
         '</div>'
-        f'<div class="overview-banner-kpis">{"".join(cards)}</div>'
+        f'<div class="overview-kpi-group">{"".join(cards)}</div>'
+        '</div>'
+        '<div class="overview-stage-rail">'
+        '<span class="overview-stage">Data Intake</span><span class="overview-stage-arrow">→</span>'
+        '<span class="overview-stage">Translation</span><span class="overview-stage-arrow">→</span>'
+        '<span class="overview-stage">Data Matching</span><span class="overview-stage-arrow">↔</span>'
+        '<span class="overview-stage">MDM Catalogue</span>'
+        '</div>'
         '</section>',
         unsafe_allow_html=True,
     )
@@ -967,7 +997,14 @@ init_db()
 # Incoming observations are automatically checked against approved dictionaries; verified rows flow into Matching.
 run_automatic_pipeline()
 with st.sidebar:
-    st.markdown("## 🪥 Product Intelligence")
+    st.markdown(
+        '<div class="sidebar-brand">'
+        '<div class="sidebar-brand-kicker">AI PLATFORM</div>'
+        '<div class="sidebar-brand-title">Product Intelligence</div>'
+        '<p class="sidebar-brand-subtitle">AI-Assisted Product Data Operations</p>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
     st.caption(f"PORTFOLIO DEMONSTRATION · V{APP_VERSION}")
     page = st.radio("NAVIGATION", ["Overview", "Data Intake", "Translation", "Matching", "MDM Catalogue", "Product Creation", "QC & Insights", "Ready for Use"])
     st.divider()
@@ -994,9 +1031,9 @@ if page == "Overview":
     verified = int((raw.translation_status == "Verified").sum()) if not raw.empty else 0
     pending_terms = int(read_df("SELECT COUNT(*) AS n FROM translation_reviews WHERE status='Pending'").iloc[0]["n"])
     overview_banner(
-        "AI-ASSISTED PRODUCT DATA OPERATIONS",
-        "AI Product Intelligence Platform",
-        "Collect → standardize → match → validate → release",
+        "AI PLATFORM",
+        "Product Intelligence",
+        "AI-Assisted Product Data Operations",
         [
             ("Raw Observations", len(raw), "Incoming retailer source observations retained in Raw Staging."),
             ("Translation Verified", verified, "All populated controlled fields have exact approved Dictionary mappings."),
@@ -1006,25 +1043,25 @@ if page == "Overview":
     )
     st.subheader("End-to-end workflow")
     st.graphviz_chart(r"""digraph workflow {
-  graph [rankdir=TB, bgcolor="#102D47:#287B82", gradientangle=0, style=filled, pad="0.38", nodesep="0.42", ranksep="0.52", splines=polyline, labelloc=t];
-  node [shape=box, style="rounded,filled", fontname="Arial", fontsize=13, penwidth=1.35, margin="0.24,0.17", color="#C6F2F0", fillcolor="#315B6B", fontcolor="#FFFFFF"];
-  edge [fontname="Arial", fontsize=10, color="#A7E7E5", fontcolor="#D8FFFF", penwidth=1.5, arrowsize=0.85];
+  graph [rankdir=TB, bgcolor="transparent", pad="0.28", nodesep="0.38", ranksep="0.50", splines=spline, outputorder=edgesfirst];
+  node [shape=box, style="rounded,filled", fontname="Arial", fontsize=12, penwidth=1.35, margin="0.22,0.14", color="#D3DDE8", fillcolor="#F8FAFC", fontcolor="#20344D"];
+  edge [fontname="Arial", fontsize=10, color="#8A9AAF", fontcolor="#52657D", penwidth=1.35, arrowsize=0.78];
 
-  intake [label="1 · DATA INTAKE\nRaw Chinese product observations"];
-  translate [label="2 · TRANSLATION\nPython + Approved Dictionary"];
-  tcheck [shape=diamond, label="All populated controlled terms\nfound in the approved Dictionary?", fillcolor="#456B72", color="#F4D58D", penwidth=2.0];
-  treview [label="HUMAN TRANSLATION REVIEW\nApprove unknown term and add Dictionary mapping", fillcolor="#456B72", color="#F4D58D", penwidth=2.0];
+  intake [label="1 · DATA INTAKE\nRaw Chinese product observations", fillcolor="#EFF6FF", color="#9CC5F0"];
+  translate [label="2 · TRANSLATION\nPython + Approved Dictionary", fillcolor="#ECFDF5", color="#9ADBC2"];
+  tcheck [label="All populated controlled terms\nfound in the approved Dictionary?", fillcolor="#FFF8E8", color="#E7C77D", penwidth=1.7];
+  treview [label="HUMAN TRANSLATION REVIEW\nApprove unknown term and add Dictionary mapping", fillcolor="#FFF8E8", color="#E7C77D"];
 
-  matching [label="3 · MATCHING\nML-based / LLM-based decision support\nPython independently checks identity rules"];
-  mdm [shape=cylinder, label="MDM CATALOGUE\nExisting Master Products", fillcolor="#315D78"];
-  mcheck [shape=diamond, label="Matching decision\nverified?", fillcolor="#456B72", color="#F4D58D", penwidth=2.0];
-  mreview [label="HUMAN MATCHING REVIEW\nResolve missing / conflicting / ambiguous cases", fillcolor="#456B72", color="#F4D58D", penwidth=2.0];
-  hdecision [shape=diamond, label="Reviewer confirms\nwhich outcome?", fillcolor="#456B72", color="#F4D58D", penwidth=2.0];
-  pycheck [label="PYTHON RE-VERIFICATION\nExact Brand + Model Number + Colour check"];
-  creation [label="4 · PRODUCT CREATION\nOnly after confirming no existing MDM product", fillcolor="#315B6B"];
-  hold [label="HOLD / EVIDENCE NEEDED\nKeep the case in the review queue", fillcolor="#456B72", color="#F4D58D", penwidth=2.0];
-  qc [label="5 · QC & INSIGHTS\nValidate Master attributes, source link, duplicates and completeness"];
-  ready [label="6 · READY FOR USE\nQuality-checked Master Data", fillcolor="#286B68", color="#9CE5C1"];
+  matching [label="3 · MATCHING\nML-based / LLM-based decision support\nPython independently checks identity rules", fillcolor="#EEF2FF", color="#B4BFF4"];
+  mdm [shape=cylinder, label="MDM CATALOGUE\nExisting Master Products", fillcolor="#F1F5F9", color="#9AAABD", penwidth=1.6];
+  mcheck [label="Matching decision\nverified?", fillcolor="#FFF7ED", color="#F0BD84", penwidth=1.7];
+  mreview [label="HUMAN MATCHING REVIEW\nResolve missing / conflicting / ambiguous cases", fillcolor="#FFF8E8", color="#E7C77D"];
+  hdecision [label="Reviewer confirms\nwhich outcome?", fillcolor="#FFF7ED", color="#F0BD84", penwidth=1.7];
+  pycheck [label="PYTHON RE-VERIFICATION\nExact Brand + Model Number + Colour check", fillcolor="#F1F5F9", color="#B7C3D1"];
+  creation [label="4 · PRODUCT CREATION\nOnly after confirming no existing MDM product", fillcolor="#F5F3FF", color="#C7B9F1"];
+  hold [label="HOLD / EVIDENCE NEEDED\nKeep the case in the review queue", fillcolor="#FFF7ED", color="#F0BD84"];
+  qc [label="5 · QC & INSIGHTS\nValidate Master attributes, source link, duplicates and completeness", fillcolor="#F1F5F9", color="#B7C3D1"];
+  ready [label="6 · READY FOR USE\nQuality-checked Master Data", fillcolor="#ECFDF3", color="#9AD8AC", penwidth=1.6];
 
   intake -> translate -> tcheck;
   tcheck -> matching [label="YES"];
