@@ -4,6 +4,7 @@ import json
 import io
 import re
 import hashlib
+import html as html_lib
 import mimetypes
 import sqlite3
 import uuid
@@ -31,7 +32,31 @@ st.set_page_config(page_title="AI Product Intelligence Platform", page_icon="�
 
 st.markdown("""
 <style>
-.block-container {padding-top:1.05rem; max-width:1600px; padding-left:2.0rem; padding-right:2.0rem;}
+.block-container {padding-top:1.65rem; max-width:1600px; padding-left:2.0rem; padding-right:2.0rem;}
+.overview-banner {
+    display:flex; align-items:center; justify-content:space-between; gap:1.15rem;
+    box-sizing:border-box; width:100%; min-height:168px; overflow:visible;
+    padding:1.35rem 1.45rem; margin:0 0 1.15rem 0; border-radius:18px;
+    background:linear-gradient(115deg,#102b46,#174d68 58%,#287c83); color:#fff;
+}
+.overview-banner-copy {flex:0 1 36%; min-width:250px;}
+.overview-banner .eyebrow {font-size:.72rem; letter-spacing:.13em; text-transform:uppercase; font-weight:700; opacity:.84; margin:0 0 .42rem 0;}
+.overview-banner h1 {font-size:clamp(1.45rem,2vw,1.9rem); line-height:1.28; font-weight:700; margin:.05rem 0 .55rem 0; padding-top:.06rem; color:#fff; overflow-wrap:break-word;}
+.overview-banner .banner-subtitle {color:rgba(255,255,255,.9); font-size:.91rem; line-height:1.45; margin:0;}
+.overview-banner-kpis {flex:1 1 64%; min-width:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.65rem; align-items:stretch;}
+.overview-kpi {box-sizing:border-box; min-width:0; min-height:94px; display:flex; flex-direction:column; justify-content:center; padding:.9rem .82rem; border:1px solid rgba(255,255,255,.22); border-radius:12px; background:rgba(255,255,255,.09);}
+.overview-kpi-label {font-size:.72rem; line-height:1.3; font-weight:650; color:rgba(255,255,255,.88); overflow-wrap:anywhere;}
+.overview-kpi-value {font-size:1.65rem; line-height:1.2; font-weight:750; color:#fff; margin-top:.4rem; font-variant-numeric:tabular-nums;}
+@media (max-width:1100px) {
+    .overview-banner {align-items:stretch; flex-direction:column; gap:1rem;}
+    .overview-banner-copy {min-width:0;}
+    .overview-banner-kpis {flex:1 1 auto; width:100%;}
+}
+@media (max-width:720px) {
+    .block-container {padding-left:1rem; padding-right:1rem; padding-top:1.35rem;}
+    .overview-banner {padding:1.2rem;}
+    .overview-banner-kpis {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
 [data-testid="stSidebar"] {border-right:1px solid rgba(120,140,160,.2);}
 .hero {padding:1.05rem 1.35rem;border-radius:18px;background:linear-gradient(115deg,#102b46,#174d68 58%,#287c83);color:white;margin-bottom:1rem;}
 .hero .eyebrow {font-size:.72rem;letter-spacing:.13em;text-transform:uppercase;font-weight:700;opacity:.82;}
@@ -879,6 +904,32 @@ def metrics(items):
     for col, (label, value, help_text) in zip(cols, items): col.metric(label, value, help=help_text)
 
 
+def overview_banner(phase, title, subtitle, items):
+    """Render the Overview title and four KPIs inside one responsive gradient banner."""
+    cards = []
+    for label, value, help_text in items:
+        safe_label = html_lib.escape(str(label))
+        safe_value = html_lib.escape(f"{value:,}" if isinstance(value, (int, float)) else str(value))
+        safe_help = html_lib.escape(str(help_text), quote=True)
+        cards.append(
+            f'<div class="overview-kpi" title="{safe_help}">'
+            f'<div class="overview-kpi-label">{safe_label}</div>'
+            f'<div class="overview-kpi-value">{safe_value}</div>'
+            '</div>'
+        )
+    st.markdown(
+        '<section class="overview-banner">'
+        '<div class="overview-banner-copy">'
+        f'<div class="eyebrow">{html_lib.escape(str(phase))}</div>'
+        f'<h1>{html_lib.escape(str(title))}</h1>'
+        f'<p class="banner-subtitle">{html_lib.escape(str(subtitle))}</p>'
+        '</div>'
+        f'<div class="overview-banner-kpis">{"".join(cards)}</div>'
+        '</section>',
+        unsafe_allow_html=True,
+    )
+
+
 def link_table(df, source_col="Source Link"):
     if df.empty:
         st.info("No records to display.")
@@ -930,18 +981,22 @@ with st.sidebar:
 
 # ================================= OVERVIEW ===================================
 if page == "Overview":
-    hero("AI-ASSISTED PRODUCT DATA OPERATIONS", "AI Product Intelligence Platform", "Collect → standardize → match → validate → release")
     raw = read_df("SELECT * FROM raw_records WHERE COALESCE(translation_status,'') NOT LIKE 'Archived%'")
     masters = read_df("SELECT * FROM masters WHERE COALESCE(status,'') NOT LIKE 'Archived%'")
     events = latest_events()
     verified = int((raw.translation_status == "Verified").sum()) if not raw.empty else 0
     pending_terms = int(read_df("SELECT COUNT(*) AS n FROM translation_reviews WHERE status='Pending'").iloc[0]["n"])
-    metrics([
-        ("Raw Observations", len(raw), "Incoming retailer source observations retained in Raw Staging."),
-        ("Translation Verified", verified, "All populated controlled fields have exact approved Dictionary mappings."),
-        ("Unmapped Terms", pending_terms, "Terms waiting for human translation review."),
-        ("MDM Records", len(masters), "Current Master Product Catalogue records."),
-    ])
+    overview_banner(
+        "AI-ASSISTED PRODUCT DATA OPERATIONS",
+        "AI Product Intelligence Platform",
+        "Collect → standardize → match → validate → release",
+        [
+            ("Raw Observations", len(raw), "Incoming retailer source observations retained in Raw Staging."),
+            ("Translation Verified", verified, "All populated controlled fields have exact approved Dictionary mappings."),
+            ("Unmapped Terms", pending_terms, "Terms waiting for human translation review."),
+            ("MDM Records", len(masters), "Current Master Product Catalogue records."),
+        ],
+    )
     st.subheader("End-to-end workflow")
     st.graphviz_chart(r"""digraph workflow {
   graph [rankdir=TB, bgcolor="#FFFFFF", pad="0.25", nodesep="0.34", ranksep="0.43", splines=polyline];
