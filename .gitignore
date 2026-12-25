@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.streamlit/secrets.toml
+data/*.db
+data/backups/
+data/live_images/*
+!data/live_images/.gitkeep
+!data/.gitkeep
+.DS_Store

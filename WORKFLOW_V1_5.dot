@@ -1,0 +1,32 @@
+digraph workflow {
+  graph [rankdir=TB, bgcolor="transparent", pad="0.25", nodesep="0.34", ranksep="0.45", splines=ortho];
+  node [shape=box, style="rounded,filled", fontname="Arial", fontsize=11, margin="0.20,0.12", color="#9BB2C3", fillcolor="#F2F7FA", fontcolor="#17324A"];
+  edge [fontname="Arial", fontsize=9, color="#668196", arrowsize=0.75];
+
+  intake [label="1 · DATA INTAKE\nRaw Chinese product observations"];
+  translate [label="2 · TRANSLATION\nPython + Approved Dictionary"];
+  tcheck [shape=diamond, label="All populated controlled terms\nfound in the approved Dictionary?", fillcolor="#FFF8E8", color="#D6B46A"];
+  treview [label="HUMAN TRANSLATION REVIEW\nApprove unknown term and add Dictionary mapping", fillcolor="#FFF8E8", color="#D6B46A"];
+
+  matching [label="3 · MATCHING\nML-based / LLM-based decision support\nPython independently checks identity rules"];
+  mdm [shape=cylinder, label="MDM CATALOGUE\nExisting Master Products", fillcolor="#EAF1F8"];
+  mcheck [shape=diamond, label="Matching decision\nverified?", fillcolor="#FFF8E8", color="#D6B46A"];
+  mreview [label="HUMAN MATCHING REVIEW\nResolve missing / conflicting / ambiguous cases", fillcolor="#FFF8E8", color="#D6B46A"];
+  creation [label="4 · PRODUCT CREATION\nOnly after confirming no existing MDM product", fillcolor="#F2F7FA"];
+  qc [label="5 · QC & INSIGHTS\nValidate Master attributes, source link, duplicates and completeness"];
+  ready [label="6 · READY FOR USE\nQuality-checked Master Data", fillcolor="#EAF7EF", color="#8BBE9C"];
+
+  intake -> translate -> tcheck;
+  tcheck -> matching [label="YES"];
+  tcheck -> treview [label="NO"];
+  treview -> translate [label="Approved mapping; re-check"];
+
+  matching -> mdm [dir=both, label="Search / compare candidates"];
+  matching -> mcheck;
+  mcheck -> qc [label="AUTO MATCH"];
+  mcheck -> mreview [label="NEEDS HUMAN REVIEW"];
+  mreview -> qc [label="Existing product + Python check passes"];
+  mreview -> creation [label="Confirmed new product"];
+  creation -> qc [label="Draft approved"];
+  qc -> ready;
+}
