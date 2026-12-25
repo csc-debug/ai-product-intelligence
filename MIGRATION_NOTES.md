@@ -10,3 +10,11 @@
 - The new seed sample IDs are unique and do not overwrite old records.
 
 The app does not create a cloud deployment or alter any GitHub repository automatically. It updates the local project files only after you extract the ZIP over the old project folder.
+
+
+## v1.4 Batch Ingestion Add-on
+
+- Adds `ingestion_batches` and `ingestion_batch_items` tables, plus `batch_id`, `source_fingerprint` and `original_extra_fields` columns on `raw_records`.
+- Migration is additive and creates a backup before updating an existing v1.3 database.
+- CSV / Excel records are staged first and only enter `raw_records` after a batch is processed.
+- Repeated source observations are skipped by retailer + source URL fingerprint; failed rows can be retried.

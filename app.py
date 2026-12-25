@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import io
 import re
 import hashlib
 import mimetypes
@@ -22,8 +23,8 @@ DATA_DIR = APP_DIR / "data"
 DB_PATH = DATA_DIR / "portfolio_demo.db"
 BACKUP_DIR = DATA_DIR / "backups"
 USER_AGENT = "AIProductIntelligencePortfolioDemo/1.3"
-APP_VERSION = "1.3"
-SCHEMA_VERSION = 3
+APP_VERSION = "1.4"
+SCHEMA_VERSION = 4
 DICTIONARY_VERSION = "DICT-1.0"
 
 st.set_page_config(page_title="AI Product Intelligence Platform", page_icon="🪥", layout="wide", initial_sidebar_state="expanded")
@@ -55,6 +56,23 @@ def now_utc() -> str:
 
 def norm(v) -> str:
     return re.sub(r"\s+", " ", str(v or "").strip()).casefold()
+
+
+def build_source_fingerprint(record: dict) -> str:
+    """Create an idempotency key for the same retailer source observation."""
+    retailer = norm(record.get("retailer") or record.get("source_name"))
+    source_url = norm(record.get("source_url")).rstrip("/")
+    if source_url:
+        identity = f"{retailer}|{source_url}"
+    else:
+        identity = "|".join([
+            retailer,
+            norm(record.get("original_product_name") or record.get("product_name")),
+            norm(record.get("original_brand") or record.get("brand")),
+            norm(record.get("original_model_number") or record.get("model_number")),
+            norm(record.get("original_colour") or record.get("colour")),
+        ])
+    return hashlib.sha256(identity.encode("utf-8")).hexdigest()
 
 
 def db():
@@ -226,10 +244,38 @@ def init_db():
         "original_technology": "TEXT DEFAULT ''", "original_rechargeable": "TEXT DEFAULT ''", "original_battery_type": "TEXT DEFAULT ''",
         "original_cleaning_modes": "TEXT DEFAULT ''", "original_charging_interface": "TEXT DEFAULT ''", "original_movement_rate": "TEXT DEFAULT ''",
         "translation_status": "TEXT DEFAULT ''", "translation_version": "TEXT DEFAULT ''", "translation_notes": "TEXT DEFAULT ''",
+        "batch_id": "TEXT DEFAULT ''", "source_fingerprint": "TEXT DEFAULT ''", "original_extra_fields": "TEXT DEFAULT '{}'",
     }
     for col, decl in new_raw_cols.items():
         if col not in raw_cols:
             cur.execute(f"ALTER TABLE raw_records ADD COLUMN {col} {decl}")
+
+    # v1.4: lightweight Python batch ingestion and row-level retry tracking.
+    cur.execute("""CREATE TABLE IF NOT EXISTS ingestion_batches (
+        batch_id TEXT PRIMARY KEY, source_type TEXT NOT NULL, source_file TEXT NOT NULL,
+        default_retailer TEXT DEFAULT '', total_records INTEGER NOT NULL DEFAULT 0,
+        imported_records INTEGER NOT NULL DEFAULT 0, duplicate_records INTEGER NOT NULL DEFAULT 0,
+        failed_records INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'Pending',
+        created_at TEXT NOT NULL, completed_at TEXT DEFAULT ''
+    )""")
+    cur.execute("""CREATE TABLE IF NOT EXISTS ingestion_batch_items (
+        item_id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, row_number INTEGER NOT NULL,
+        row_payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'Pending',
+        record_id TEXT DEFAULT '', message TEXT DEFAULT '', created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL, UNIQUE(batch_id,row_number),
+        FOREIGN KEY(batch_id) REFERENCES ingestion_batches(batch_id)
+    )""")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_ingestion_batch_items_status ON ingestion_batch_items(batch_id,status)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_raw_source_fingerprint ON raw_records(source_fingerprint)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_raw_batch_id ON raw_records(batch_id)")
+
+    # Backfill source fingerprints for existing records so re-uploading an old source row is idempotent.
+    existing_raw = cur.execute("SELECT * FROM raw_records").fetchall()
+    for raw_row in existing_raw:
+        raw_dict_for_hash = dict(raw_row)
+        if not raw_dict_for_hash.get("source_fingerprint"):
+            fingerprint = build_source_fingerprint(raw_dict_for_hash)
+            cur.execute("UPDATE raw_records SET source_fingerprint=? WHERE record_id=?", (fingerprint, raw_dict_for_hash["record_id"]))
 
     cur.execute("""CREATE TABLE IF NOT EXISTS term_dictionary (
         mapping_id TEXT PRIMARY KEY, field_key TEXT NOT NULL, source_term TEXT NOT NULL,
@@ -281,6 +327,12 @@ def init_db():
              r["original_model_number"], r["original_colour"], r["original_technology"], r["original_rechargeable"], r["original_battery_type"],
              r["original_cleaning_modes"], r["original_charging_interface"], r["original_description"], "Pending Translation"))
 
+    # Include the bundled v1.3 examples in duplicate-import protection as well.
+    for raw_row in cur.execute("SELECT * FROM raw_records WHERE COALESCE(source_fingerprint,'')=''").fetchall():
+        raw_values = dict(raw_row)
+        cur.execute("UPDATE raw_records SET source_fingerprint=? WHERE record_id=?",
+                    (build_source_fingerprint(raw_values), raw_values["record_id"]))
+
     # Hide only the known synthetic seed rows from the previous v1 bundle.
     # They remain in SQLite for traceability; user-added / live-crawled records are not touched.
     cur.execute("""UPDATE raw_records
@@ -294,7 +346,7 @@ def init_db():
     conn.commit()
     conn.close()
     if backup_path:
-        st.sidebar.info(f"v1.3 migration backup created: {backup_path.name}")
+        st.sidebar.info(f"v1.4 migration backup created: {backup_path.name}")
 
 
 def read_df(sql, params=()):
@@ -314,6 +366,162 @@ def raw_dict(row):
     row = dict(row)
     row["image_urls"] = json.loads(row.get("image_urls") or "[]")
     return row
+
+
+IMPORT_ALIASES = {
+    "retailer": {"retailer", "source_name", "来源平台", "零售商", "平台"},
+    "source_url": {"source_url", "source_link", "product_url", "url", "link", "来源链接", "商品链接", "产品链接"},
+    "original_product_name": {"product_name", "original_product_name", "product_name_original", "name", "产品名称", "商品名称", "品名"},
+    "original_brand": {"brand", "original_brand", "brand_original", "品牌", "品牌名称"},
+    "original_model_number": {"model_number", "original_model_number", "model", "型号", "产品型号"},
+    "original_mpn": {"mpn", "manufacturer_part_number"},
+    "original_sku": {"sku", "seller_sku"},
+    "original_gtin": {"gtin", "gtin13", "gtin14", "barcode", "条码"},
+    "original_colour": {"colour", "color", "original_colour", "original_color", "colour_original", "color_original", "颜色", "产品颜色"},
+    "original_technology": {"technology", "brushing_technology", "cleaning_technology", "刷牙技术", "清洁技术"},
+    "original_rechargeable": {"rechargeable", "可充电", "是否可充电"},
+    "original_battery_type": {"battery_type", "电池类型"},
+    "original_cleaning_modes": {"cleaning_modes", "清洁模式", "模式"},
+    "original_charging_interface": {"charging_interface", "charging_port", "充电接口", "充电端口"},
+    "original_movement_rate": {"movement_rate", "振动频率", "转速"},
+    "original_description": {"description", "product_description", "描述", "商品描述", "产品描述"},
+}
+
+
+def normalize_header(value) -> str:
+    value = str(value or "").strip().casefold()
+    value = re.sub(r"[\s\-/()（）]+", "_", value)
+    return value.strip("_")
+
+
+def canonicalize_import_row(row: dict, default_retailer: str, product_type: str) -> dict:
+    normalized = {normalize_header(k): ("" if pd.isna(v) else str(v).strip()) for k, v in row.items()}
+    aliases = {target: {normalize_header(a) for a in names} for target, names in IMPORT_ALIASES.items()}
+    result = {}
+    consumed = set()
+    for target, names in aliases.items():
+        value = ""
+        for key in names:
+            if key in normalized and normalized[key]:
+                value = normalized[key]
+                consumed.add(key)
+                break
+        result[target] = value
+    result["retailer"] = result.get("retailer") or default_retailer or "CSV/Excel Upload"
+    result["product_type"] = product_type
+    result["original_extra_fields"] = {
+        str(k): v for k, v in normalized.items()
+        if k not in consumed and v and k not in {"product_type", "类别", "产品类别"}
+    }
+    return result
+
+
+def create_ingestion_batch(source_type: str, source_file: str, default_retailer: str, rows: list[dict]) -> str:
+    batch_id = "BATCH-" + datetime.now().strftime("%Y%m%d") + "-" + uuid.uuid4().hex[:6].upper()
+    conn = db()
+    conn.execute("""INSERT INTO ingestion_batches
+        (batch_id,source_type,source_file,default_retailer,total_records,status,created_at)
+        VALUES (?,?,?,?,?,'Pending',?)""",
+        (batch_id, source_type, source_file, default_retailer, len(rows), now_utc()))
+    for row_number, payload in enumerate(rows, start=1):
+        conn.execute("""INSERT INTO ingestion_batch_items
+            (item_id,batch_id,row_number,row_payload,status,record_id,message,created_at,updated_at)
+            VALUES (?,?,?,?,'Pending','','',?,?)""",
+            ("BITEM-" + uuid.uuid4().hex[:10].upper(), batch_id, row_number,
+             json.dumps(payload, ensure_ascii=False), now_utc(), now_utc()))
+    conn.commit()
+    conn.close()
+    return batch_id
+
+
+def refresh_ingestion_batch(batch_id: str) -> dict:
+    counts = read_df("SELECT status,COUNT(*) AS n FROM ingestion_batch_items WHERE batch_id=? GROUP BY status", (batch_id,))
+    status_counts = dict(zip(counts.status, counts.n)) if not counts.empty else {}
+    total = sum(int(v) for v in status_counts.values())
+    pending = int(status_counts.get("Pending", 0)) + int(status_counts.get("Processing", 0))
+    imported = int(status_counts.get("Imported", 0))
+    duplicates = int(status_counts.get("Skipped Duplicate", 0))
+    failed = int(status_counts.get("Failed", 0))
+    if pending:
+        status = "Processing" if status_counts.get("Processing", 0) else "Pending"
+        completed_at = ""
+    elif failed:
+        status = "Failed"
+        completed_at = now_utc()
+    else:
+        status = "Completed"
+        completed_at = now_utc()
+    write("""UPDATE ingestion_batches SET total_records=?,imported_records=?,duplicate_records=?,
+        failed_records=?,status=?,completed_at=? WHERE batch_id=?""",
+        (total, imported, duplicates, failed, status, completed_at, batch_id))
+    return {"total": total, "imported": imported, "duplicates": duplicates, "failed": failed, "pending": pending, "status": status}
+
+
+def process_ingestion_batch(batch_id: str, retry_failed: bool = False, chunk_size: int = 100) -> dict:
+    # Recover rows left mid-processing by an interrupted app session.
+    write("UPDATE ingestion_batch_items SET status='Pending',updated_at=? WHERE batch_id=? AND status='Processing'", (now_utc(), batch_id))
+    if retry_failed:
+        write("UPDATE ingestion_batch_items SET status='Pending',message='',updated_at=? WHERE batch_id=? AND status='Failed'", (now_utc(), batch_id))
+    items = read_df("SELECT * FROM ingestion_batch_items WHERE batch_id=? AND status='Pending' ORDER BY row_number", (batch_id,))
+    if items.empty:
+        return refresh_ingestion_batch(batch_id)
+    write("UPDATE ingestion_batches SET status='Processing',completed_at='' WHERE batch_id=?", (batch_id,))
+    progress = st.progress(0, text="Processing batch records...")
+    processed = 0
+    total = len(items)
+    for offset in range(0, total, max(1, chunk_size)):
+        chunk = items.iloc[offset:offset + chunk_size]
+        for _, item in chunk.iterrows():
+            write("UPDATE ingestion_batch_items SET status='Processing',updated_at=? WHERE item_id=?",
+                  (now_utc(), item["item_id"]))
+            try:
+                payload = json.loads(item["row_payload"])
+                meaningful = any(str(payload.get(k) or "").strip() for k in (
+                    "original_product_name", "original_brand", "original_model_number", "source_url"))
+                if not meaningful:
+                    raise ValueError("No usable Product Name, Brand, Model Number or Source Link was provided.")
+                fingerprint = build_source_fingerprint(payload)
+                existing = one("SELECT record_id FROM raw_records WHERE source_fingerprint=? LIMIT 1", (fingerprint,))
+                if existing:
+                    write("""UPDATE ingestion_batch_items SET status='Skipped Duplicate',record_id=?,
+                        message='Same retailer/source link or source identity already exists; no new raw record was created.',updated_at=?
+                        WHERE item_id=?""", (existing["record_id"], now_utc(), item["item_id"]))
+                else:
+                    rid = "RAW-IMP-" + uuid.uuid4().hex[:8].upper()
+                    retailer = payload.get("retailer") or "CSV/Excel Upload"
+                    originals = {key: payload.get(key, "") for key in (
+                        "original_product_name", "original_brand", "original_model_number", "original_mpn",
+                        "original_sku", "original_gtin", "original_colour", "original_description",
+                        "original_technology", "original_rechargeable", "original_battery_type",
+                        "original_cleaning_modes", "original_charging_interface", "original_movement_rate")}
+                    conn = db()
+                    columns = [
+                        "record_id", "source_name", "source_url", "captured_at", "product_name", "brand", "model_number",
+                        "mpn", "sku", "gtin", "colour", "description", "image_urls", "product_type", "crawl_status", "is_demo",
+                        "technology", "rechargeable", "battery_type", "cleaning_modes", "charging_interface", "movement_rate",
+                        "retailer", *originals.keys(), "translation_status", "batch_id", "source_fingerprint", "original_extra_fields"
+                    ]
+                    values = [
+                        rid, retailer, payload.get("source_url", ""), now_utc(), "", "", originals["original_model_number"],
+                        "", "", "", "", "", "[]", payload.get("product_type", "Electric Toothbrush"),
+                        "CSV/Excel Import", 0, "", "", "", "", "", "", retailer,
+                        *originals.values(), "Pending Translation", batch_id, fingerprint,
+                        json.dumps(payload.get("original_extra_fields", {}), ensure_ascii=False)
+                    ]
+                    placeholders = ",".join(["?"] * len(columns))
+                    conn.execute(f"INSERT INTO raw_records ({','.join(columns)}) VALUES ({placeholders})", values)
+                    conn.commit()
+                    conn.close()
+                    write("""UPDATE ingestion_batch_items SET status='Imported',record_id=?,
+                        message='Saved to Raw Staging; ready for Translation.',updated_at=? WHERE item_id=?""",
+                        (rid, now_utc(), item["item_id"]))
+            except Exception as exc:
+                write("""UPDATE ingestion_batch_items SET status='Failed',message=?,updated_at=?
+                    WHERE item_id=?""", (str(exc)[:500], now_utc(), item["item_id"]))
+            processed += 1
+        progress.progress(min(processed / total, 1.0), text=f"Processed {processed} of {total} records")
+    progress.empty()
+    return refresh_ingestion_batch(batch_id)
 
 
 def save_raw(data):
@@ -589,7 +797,7 @@ if page == "Overview":
     ])
     st.subheader("End-to-end workflow")
     steps = [
-        ("01", "Data Intake", "Crawl and preserve original Chinese product records."),
+        ("01", "Data Intake", "Import batches or crawl and preserve original Chinese product records."),
         ("02", "Translation", "Apply approved Brand / Feature dictionaries; review unknown terms."),
         ("03", "Matching", "Exact Brand + Model + Colour gate; exceptions go to humans."),
         ("04", "Product Creation", "Create a complete new MDM Master when no match is verified."),
@@ -613,16 +821,99 @@ if page == "Overview":
 
 # ================================= DATA INTAKE ================================
 elif page == "Data Intake":
-    hero("PHASE 1", "Data Intake", "Collect and preserve original Chinese product information from permitted retailer pages. No translation or matching decision is made here.")
+    hero("PHASE 1", "Data Intake", "Import CSV / Excel batches or collect permitted retailer pages. Original source-language records are preserved before translation and matching.")
     raw = read_df("SELECT * FROM raw_records WHERE COALESCE(translation_status,'') NOT LIKE 'Archived%' ORDER BY captured_at DESC")
-    live_count = int((raw.is_demo == 0).sum()) if not raw.empty else 0
+    live_count = int((raw.crawl_status == "Live Crawl").sum()) if not raw.empty else 0
+    imported_count = int((raw.crawl_status == "CSV/Excel Import").sum()) if not raw.empty else 0
     metrics([
         ("Incoming records", len(raw), "One row per source observation."),
         ("Taobao records", int((raw.retailer.map(norm) == "taobao").sum()) if not raw.empty else 0, "Retailer label from the source queue."),
         ("Lazada records", int((raw.retailer.map(norm) == "lazada").sum()) if not raw.empty else 0, "Retailer label from the source queue."),
+        ("CSV / Excel imports", imported_count, "Records staged from uploaded files."),
         ("Live crawls", live_count, "Records collected through the optional URL crawler."),
     ])
-    st.markdown('<div class="section-label">01 · Original incoming records</div>', unsafe_allow_html=True)
+
+    st.markdown('<div class="section-label">01 · Batch data ingestion</div>', unsafe_allow_html=True)
+    st.caption("Upload a CSV or Excel file. The first step only stages the rows as Pending; Python processes them in batches afterwards.")
+    template_rows = [
+        {"retailer": "Taobao", "product_name": "飞利浦 Sonicare 充电式声波震动牙刷", "brand": "飞利浦", "model_number": "HX6511/50", "colour": "白色", "technology": "声波震动", "rechargeable": "充电式", "battery_type": "锂离子电池", "cleaning_modes": "日常清洁;敏感模式", "charging_interface": "USB-C", "description": "示例中文原始资料", "source_url": "https://example.com/source/HX6511-50"},
+        {"retailer": "Lazada", "product_name": "松下电动牙刷 EW-DC31 黑色", "brand": "松下", "model_number": "EW-DC31", "colour": "黑色", "technology": "", "rechargeable": "", "battery_type": "", "cleaning_modes": "", "charging_interface": "", "description": "示例中文原始资料", "source_url": "https://example.com/source/EW-DC31"},
+    ]
+    template_csv = pd.DataFrame(template_rows).to_csv(index=False).encode("utf-8-sig")
+    with st.expander("＋ Import CSV / Excel file", expanded=True):
+        st.download_button("Download CSV template", data=template_csv, file_name="product_data_ingestion_template.csv", mime="text/csv", use_container_width=False)
+        uploaded_file = st.file_uploader("Choose a CSV or Excel file", type=["csv", "xlsx"], key="ingestion_file_upload")
+        left_import, right_import = st.columns(2)
+        with left_import:
+            fallback_retailer = st.selectbox("Default retailer (used when the file has no retailer column)", ["Not specified", "Taobao", "Lazada", "Other retailer"], key="ingestion_default_retailer")
+            custom_fallback = st.text_input("Custom retailer name", disabled=fallback_retailer != "Other retailer", key="ingestion_custom_retailer")
+        with right_import:
+            import_product_type = st.selectbox("Product type", ["Electric Toothbrush", "Replacement Brush Head", "Accessory", "Promotional Gift"], key="ingestion_product_type")
+        if uploaded_file is not None:
+            try:
+                file_bytes = uploaded_file.getvalue()
+                if uploaded_file.name.lower().endswith(".csv"):
+                    try:
+                        preview_df = pd.read_csv(io.BytesIO(file_bytes), dtype=str, keep_default_na=False, encoding="utf-8-sig")
+                    except UnicodeDecodeError:
+                        preview_df = pd.read_csv(io.BytesIO(file_bytes), dtype=str, keep_default_na=False, encoding="gb18030")
+                    source_type = "CSV"
+                else:
+                    preview_df = pd.read_excel(io.BytesIO(file_bytes), dtype=str, keep_default_na=False, engine="openpyxl")
+                    source_type = "Excel"
+                nonempty_df = preview_df[preview_df.apply(lambda row: any(str(v).strip() for v in row.values), axis=1)]
+                st.caption(f"File preview · {len(nonempty_df)} non-empty rows · first 5 shown")
+                st.dataframe(preview_df.head(5), use_container_width=True, hide_index=True)
+                if len(nonempty_df) > 1000:
+                    st.error("This portfolio demo accepts up to 1,000 rows per batch. Split larger files into smaller batches.")
+                elif len(nonempty_df) == 0:
+                    st.warning("The uploaded file has no non-empty data rows.")
+                elif st.button("Create Pending Batch", type="primary", key="create_ingestion_batch"):
+                    default_retailer = custom_fallback.strip() if fallback_retailer == "Other retailer" else ("" if fallback_retailer == "Not specified" else fallback_retailer)
+                    payloads = [canonicalize_import_row(row, default_retailer, import_product_type) for row in nonempty_df.to_dict(orient="records")]
+                    batch_id = create_ingestion_batch(source_type, uploaded_file.name, default_retailer, payloads)
+                    st.success(f"Batch {batch_id} created with {len(payloads)} Pending records. Go to Batch Processing below.")
+                    st.rerun()
+            except Exception as exc:
+                st.error(f"Could not read this file: {exc}")
+
+    st.markdown('<div class="section-label">02 · Batch processing</div>', unsafe_allow_html=True)
+    batches = read_df("SELECT * FROM ingestion_batches ORDER BY created_at DESC")
+    if batches.empty:
+        st.info("No import batches yet. Upload a CSV or Excel file above to create your first batch.")
+    else:
+        batch_view = batches[["batch_id", "source_file", "total_records", "imported_records", "duplicate_records", "failed_records", "status", "created_at"]].rename(columns={
+            "batch_id": "Batch ID", "source_file": "Source File", "total_records": "Total", "imported_records": "Imported", "duplicate_records": "Duplicates", "failed_records": "Failed", "status": "Status", "created_at": "Created At"
+        })
+        st.dataframe(batch_view, use_container_width=True, hide_index=True)
+        selected_batch_id = st.selectbox("Select a batch", batches.batch_id.tolist(), format_func=lambda bid: f"{bid} · {batches.loc[batches.batch_id == bid, 'status'].iloc[0]}", key="selected_ingestion_batch")
+        selected_batch = one("SELECT * FROM ingestion_batches WHERE batch_id=?", (selected_batch_id,))
+        item_counts = read_df("SELECT status,COUNT(*) AS n FROM ingestion_batch_items WHERE batch_id=? GROUP BY status", (selected_batch_id,))
+        count_map = dict(zip(item_counts.status, item_counts.n)) if not item_counts.empty else {}
+        bcols = st.columns(4)
+        bcols[0].metric("Total rows", selected_batch["total_records"])
+        bcols[1].metric("Imported", count_map.get("Imported", 0))
+        bcols[2].metric("Duplicates skipped", count_map.get("Skipped Duplicate", 0))
+        bcols[3].metric("Failed", count_map.get("Failed", 0))
+        pending_rows = int(count_map.get("Pending", 0)) + int(count_map.get("Processing", 0))
+        failed_rows = int(count_map.get("Failed", 0))
+        action_left, action_right = st.columns(2)
+        with action_left:
+            if st.button("Process / Resume Pending Records", type="primary", disabled=pending_rows == 0, key=f"process_{selected_batch_id}"):
+                result = process_ingestion_batch(selected_batch_id)
+                st.success(f"Batch processing finished: {result['imported']} imported, {result['duplicates']} duplicates skipped, {result['failed']} failed.")
+                st.rerun()
+        with action_right:
+            if st.button("Retry Failed Records", disabled=failed_rows == 0, key=f"retry_{selected_batch_id}"):
+                result = process_ingestion_batch(selected_batch_id, retry_failed=True)
+                st.success(f"Retry finished: {result['imported']} imported, {result['duplicates']} duplicates skipped, {result['failed']} still failed.")
+                st.rerun()
+        batch_items = read_df("SELECT row_number AS Row,record_id AS Record_ID,status AS Status,message AS Message FROM ingestion_batch_items WHERE batch_id=? ORDER BY row_number", (selected_batch_id,))
+        with st.expander("View row-level processing results", expanded=False):
+            st.dataframe(batch_items, use_container_width=True, hide_index=True)
+
+    st.divider()
+    st.markdown('<div class="section-label">03 · Original incoming records</div>', unsafe_allow_html=True)
     st.caption("This table shows the source-language values exactly as captured. Retailer, Source Link and Record ID are kept at the end for traceability.")
     if not raw.empty:
         table = make_original_record_view(raw)
@@ -645,6 +936,12 @@ elif page == "Data Intake":
                 st.write(f"Retailer: {item.get('retailer') or item.get('source_name')}")
                 st.write(f"Capture status: {item.get('crawl_status')}")
                 st.write(f"Captured: {item.get('captured_at')}")
+                if item.get("batch_id"):
+                    st.write(f"Batch ID: {item.get('batch_id')}")
+                extra_fields = json.loads(item.get("original_extra_fields") or "{}")
+                if extra_fields:
+                    with st.expander("Other original source fields"):
+                        st.json(extra_fields)
                 st.link_button("Open original source", item.get("source_url") or "https://www.example.com", disabled=not bool(item.get("source_url")), use_container_width=True)
                 images = read_df("SELECT * FROM raw_images WHERE record_id=? AND download_status='SAVED'", (selected,))
                 if not images.empty:
@@ -679,7 +976,7 @@ elif page == "Data Intake":
             except Exception as exc:
                 st.error(f"Crawl stopped: {exc}")
     with st.expander("What Data Intake does / does not do"):
-        st.markdown("- Does: crawl, collect, retain original Chinese text, capture retailer and source links, preserve images and timestamps.\n- Does not: translate, standardize Brand/Features, compare with MDM, decide Auto Match or create a Master Record.\n- MDM Catalogue is intentionally not displayed here; it belongs in Matching.")
+        st.markdown("- Does: import CSV/Excel files or crawl permitted pages; preserve original Chinese text, source links, retailer, timestamps and batch history.\n- Batch Processing: track Pending / Processing / Completed / Failed rows, skip duplicate source observations and retry failed rows.\n- Does not: translate, standardize Brand/Features, compare with MDM, decide Auto Match or create a Master Record.\n- MDM Catalogue is intentionally not displayed here; it belongs in Matching.")
 
 # ================================= TRANSLATION ================================
 elif page == "Translation":

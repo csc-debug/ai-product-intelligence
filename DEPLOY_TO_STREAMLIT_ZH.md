@@ -37,8 +37,8 @@
 ## 4. 部署成功后
 Streamlit 会生成类似 `https://your-app-name.streamlit.app` 的网址。打开网址检查 Overview、Translation、Matching、Product Creation、QC & Insights 和 Ready for Use 页面。
 
-## 5. 重要限制（当前 v1.3.1）
-- 该版本以 SQLite 本地文件保存操作记录。Streamlit Community Cloud 不保证本地文件持久保存；重启、重新部署或平台维护后，用户现场新增的资料、Dictionary 审核和操作记录可能消失。
+## 5. 重要限制（当前 v1.4）
+- 该版本以 SQLite 本地文件保存操作记录。Data Intake 支持 CSV / Excel 批次导入、Pending / Processing / Completed / Failed 状态、重复来源跳过及失败记录重试。Streamlit Community Cloud 不保证本地文件持久保存；重启、重新部署或平台维护后，用户现场新增的资料、Dictionary 审核和操作记录可能消失。
 - 预载的 Portfolio Demo 数据会在应用重新初始化时重新建立。
 - 适合展示流程与样本数据；如果要长期保存真实爬取记录和人工审核结果，需要之后改接托管数据库（例如 PostgreSQL / Supabase）。
 - 公开 Repository 会公开源代码；不要把密码、App Secret、个人资料或真实客户资料提交到 GitHub。
