@@ -32,36 +32,43 @@ st.set_page_config(page_title="AI Product Intelligence Platform", page_icon="�
 
 st.markdown("""
 <style>
-.block-container {padding-top:1.65rem; max-width:1600px; padding-left:2.0rem; padding-right:2.0rem;}
+/* Compact, left-aligned dashboard canvas */
+.block-container {padding-top:.75rem !important; padding-bottom:1.25rem !important; max-width:100% !important; padding-left:1.35rem !important; padding-right:1.35rem !important;}
+[data-testid="stAppViewBlockContainer"] {max-width:100% !important;}
+[data-testid="stSidebar"] {background:#f7fafb; border-right:1px solid rgba(120,140,160,.22);}
+[data-testid="stSidebar"] > div:first-child {padding-top:.65rem;}
+[data-testid="stSidebar"] [data-testid="stRadio"] > label {display:none;}
+[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] {gap:6px !important;}
+[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label {
+    box-sizing:border-box; width:100%; min-height:40px; padding:.55rem .75rem !important;
+    margin:0 !important; border:1px solid #dce7eb; border-radius:10px;
+    background:#fff; transition:background .15s ease,border-color .15s ease;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label:hover {background:#edf8f8; border-color:#8bc8c9;}
+[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) {background:#e4f5f4; border:1px solid #55aeb0; color:#155e63; font-weight:700;}
+[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label > div:first-child {display:none !important;}
+[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label p {font-size:.91rem; margin:0;}
+[data-testid="stSidebar"] hr {margin:.55rem 0 !important;}
 .overview-banner {
-    display:flex; align-items:center; justify-content:space-between; gap:1.15rem;
-    box-sizing:border-box; width:100%; min-height:168px; overflow:visible;
-    padding:1.35rem 1.45rem; margin:0 0 1.15rem 0; border-radius:18px;
+    display:flex; align-items:center; justify-content:space-between; gap:1rem;
+    box-sizing:border-box; width:100%; min-height:132px; overflow:hidden;
+    padding:1rem 1.25rem; margin:0 0 1rem 0; border-radius:18px;
     background:linear-gradient(115deg,#102b46,#174d68 58%,#287c83); color:#fff;
 }
-.overview-banner-copy {flex:0 1 36%; min-width:250px;}
-.overview-banner .eyebrow {font-size:.72rem; letter-spacing:.13em; text-transform:uppercase; font-weight:700; opacity:.84; margin:0 0 .42rem 0;}
-.overview-banner h1 {font-size:clamp(1.45rem,2vw,1.9rem); line-height:1.28; font-weight:700; margin:.05rem 0 .55rem 0; padding-top:.06rem; color:#fff; overflow-wrap:break-word;}
-.overview-banner .banner-subtitle {color:rgba(255,255,255,.9); font-size:.91rem; line-height:1.45; margin:0;}
-.overview-banner-kpis {flex:1 1 64%; min-width:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.65rem; align-items:stretch;}
-.overview-kpi {box-sizing:border-box; min-width:0; min-height:94px; display:flex; flex-direction:column; justify-content:center; padding:.9rem .82rem; border:1px solid rgba(255,255,255,.22); border-radius:12px; background:rgba(255,255,255,.09);}
-.overview-kpi-label {font-size:.72rem; line-height:1.3; font-weight:650; color:rgba(255,255,255,.88); overflow-wrap:anywhere;}
-.overview-kpi-value {font-size:1.65rem; line-height:1.2; font-weight:750; color:#fff; margin-top:.4rem; font-variant-numeric:tabular-nums;}
-@media (max-width:1100px) {
-    .overview-banner {align-items:stretch; flex-direction:column; gap:1rem;}
-    .overview-banner-copy {min-width:0;}
-    .overview-banner-kpis {flex:1 1 auto; width:100%;}
-}
-@media (max-width:720px) {
-    .block-container {padding-left:1rem; padding-right:1rem; padding-top:1.35rem;}
-    .overview-banner {padding:1.2rem;}
-    .overview-banner-kpis {grid-template-columns:repeat(2,minmax(0,1fr));}
-}
-[data-testid="stSidebar"] {border-right:1px solid rgba(120,140,160,.2);}
-.hero {padding:1.05rem 1.35rem;border-radius:18px;background:linear-gradient(115deg,#102b46,#174d68 58%,#287c83);color:white;margin-bottom:1rem;}
-.hero .eyebrow {font-size:.72rem;letter-spacing:.13em;text-transform:uppercase;font-weight:700;opacity:.82;}
-.hero h1 {font-size:1.65rem;line-height:1.15;margin:.3rem 0 .55rem;color:white;}
-.hero p {color:rgba(255,255,255,.88);margin:0;font-size:.98rem;}
+.overview-banner-copy {flex:0 1 36%; min-width:240px; display:flex; flex-direction:column; justify-content:center;}
+.overview-banner .eyebrow {font-size:.70rem; letter-spacing:.13em; text-transform:uppercase; font-weight:700; opacity:.84; margin:0 0 7px 0;}
+.overview-banner h1 {font-size:clamp(1.35rem,1.85vw,1.8rem); line-height:1.1 !important; font-weight:700; margin:0 0 7px 0 !important; padding:0 !important; color:#fff; overflow-wrap:anywhere;}
+.overview-banner .banner-subtitle {color:rgba(255,255,255,.9); font-size:.88rem; line-height:1.3; margin:0;}
+.overview-banner-kpis {flex:1 1 64%; min-width:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.6rem; align-items:stretch;}
+.overview-kpi {box-sizing:border-box; min-width:0; min-height:88px; display:flex; flex-direction:column; justify-content:center; padding:.72rem .75rem; border:1px solid rgba(255,255,255,.22); border-radius:12px; background:rgba(255,255,255,.09);}
+.overview-kpi-label {font-size:.70rem; line-height:1.25; font-weight:650; color:rgba(255,255,255,.9); overflow-wrap:anywhere;}
+.overview-kpi-value {font-size:1.55rem; line-height:1.15; font-weight:750; color:#fff; margin-top:.35rem; font-variant-numeric:tabular-nums;}
+@media (max-width:1100px) {.overview-banner {align-items:stretch; flex-direction:column; gap:.8rem;} .overview-banner-copy {min-width:0;} .overview-banner-kpis {flex:1 1 auto; width:100%;}}
+@media (max-width:720px) {.block-container {padding-left:.8rem !important; padding-right:.8rem !important;} .overview-banner {padding:1rem;} .overview-banner-kpis {grid-template-columns:repeat(2,minmax(0,1fr));}}
+.hero {padding:.72rem 1.15rem; border-radius:16px; background:linear-gradient(115deg,#102b46,#174d68 58%,#287c83); color:white; margin:0 0 1rem 0;}
+.hero .eyebrow {font-size:.70rem;letter-spacing:.13em;text-transform:uppercase;font-weight:700;opacity:.82;margin-bottom:.25rem;}
+.hero h1 {font-size:1.55rem;line-height:1.1;margin:.15rem 0 .35rem;color:white;}
+.hero p {color:rgba(255,255,255,.88);margin:0;font-size:.93rem;line-height:1.3;}
 .soft-card {border:1px solid rgba(125,145,165,.25);border-radius:12px;padding:.8rem .9rem;background:rgba(125,145,165,.045);min-height:92px;}
 .soft-card .num {font-size:.72rem;letter-spacing:.1em;color:#43818d;font-weight:700;}
 .soft-card h3 {font-size:1rem;margin:.35rem 0;}
@@ -999,25 +1006,25 @@ if page == "Overview":
     )
     st.subheader("End-to-end workflow")
     st.graphviz_chart(r"""digraph workflow {
-  graph [rankdir=TB, bgcolor="#FFFFFF", pad="0.25", nodesep="0.34", ranksep="0.43", splines=polyline];
-  node [shape=box, style="rounded,filled", fontname="Arial", fontsize=11, margin="0.20,0.12", color="#9BB2C3", fillcolor="#F2F7FA", fontcolor="#17324A"];
-  edge [fontname="Arial", fontsize=9, color="#668196", fontcolor="#36566F", arrowsize=0.75];
+  graph [rankdir=TB, bgcolor="#102D47:#287B82", gradientangle=0, style=filled, pad="0.38", nodesep="0.42", ranksep="0.52", splines=polyline, labelloc=t];
+  node [shape=box, style="rounded,filled", fontname="Arial", fontsize=13, penwidth=1.35, margin="0.24,0.17", color="#C6F2F0", fillcolor="#315B6B", fontcolor="#FFFFFF"];
+  edge [fontname="Arial", fontsize=10, color="#A7E7E5", fontcolor="#D8FFFF", penwidth=1.5, arrowsize=0.85];
 
   intake [label="1 · DATA INTAKE\nRaw Chinese product observations"];
   translate [label="2 · TRANSLATION\nPython + Approved Dictionary"];
-  tcheck [shape=diamond, label="All populated controlled terms\nfound in the approved Dictionary?", fillcolor="#FFF8E8", color="#D6B46A"];
-  treview [label="HUMAN TRANSLATION REVIEW\nApprove unknown term and add Dictionary mapping", fillcolor="#FFF8E8", color="#D6B46A"];
+  tcheck [shape=diamond, label="All populated controlled terms\nfound in the approved Dictionary?", fillcolor="#456B72", color="#F4D58D", penwidth=2.0];
+  treview [label="HUMAN TRANSLATION REVIEW\nApprove unknown term and add Dictionary mapping", fillcolor="#456B72", color="#F4D58D", penwidth=2.0];
 
   matching [label="3 · MATCHING\nML-based / LLM-based decision support\nPython independently checks identity rules"];
-  mdm [shape=cylinder, label="MDM CATALOGUE\nExisting Master Products", fillcolor="#EAF1F8"];
-  mcheck [shape=diamond, label="Matching decision\nverified?", fillcolor="#FFF8E8", color="#D6B46A"];
-  mreview [label="HUMAN MATCHING REVIEW\nResolve missing / conflicting / ambiguous cases", fillcolor="#FFF8E8", color="#D6B46A"];
-  hdecision [shape=diamond, label="Reviewer confirms\nwhich outcome?", fillcolor="#FFF8E8", color="#D6B46A"];
+  mdm [shape=cylinder, label="MDM CATALOGUE\nExisting Master Products", fillcolor="#315D78"];
+  mcheck [shape=diamond, label="Matching decision\nverified?", fillcolor="#456B72", color="#F4D58D", penwidth=2.0];
+  mreview [label="HUMAN MATCHING REVIEW\nResolve missing / conflicting / ambiguous cases", fillcolor="#456B72", color="#F4D58D", penwidth=2.0];
+  hdecision [shape=diamond, label="Reviewer confirms\nwhich outcome?", fillcolor="#456B72", color="#F4D58D", penwidth=2.0];
   pycheck [label="PYTHON RE-VERIFICATION\nExact Brand + Model Number + Colour check"];
-  creation [label="4 · PRODUCT CREATION\nOnly after confirming no existing MDM product", fillcolor="#F2F7FA"];
-  hold [label="HOLD / EVIDENCE NEEDED\nKeep the case in the review queue", fillcolor="#FFF8E8", color="#D6B46A"];
+  creation [label="4 · PRODUCT CREATION\nOnly after confirming no existing MDM product", fillcolor="#315B6B"];
+  hold [label="HOLD / EVIDENCE NEEDED\nKeep the case in the review queue", fillcolor="#456B72", color="#F4D58D", penwidth=2.0];
   qc [label="5 · QC & INSIGHTS\nValidate Master attributes, source link, duplicates and completeness"];
-  ready [label="6 · READY FOR USE\nQuality-checked Master Data", fillcolor="#EAF7EF", color="#8BBE9C"];
+  ready [label="6 · READY FOR USE\nQuality-checked Master Data", fillcolor="#286B68", color="#9CE5C1"];
 
   intake -> translate -> tcheck;
   tcheck -> matching [label="YES"];
@@ -1052,7 +1059,7 @@ if page == "Overview":
 elif page == "Data Intake":
     hero("PHASE 1", "Data Intake", "Bring retailer observations into Raw Staging. The original Chinese source values remain unchanged.")
     raw = read_df("SELECT * FROM raw_records WHERE COALESCE(translation_status,'') NOT LIKE 'Archived%' ORDER BY captured_at DESC")
-    subview = st.segmented_control("DATA INTAKE", ["Incoming Records", "Intake Dashboard", "CSV / Excel Import", "Live Crawl"], default="Incoming Records", key="data_intake_view")
+    subview = st.segmented_control("DATA INTAKE", ["Incoming Records", "Intake Dashboard", "CSV / Excel Import", "Live Crawl"], default="Incoming Records", key="data_intake_view", label_visibility="collapsed")
     if subview == "Intake Dashboard":
         metrics([
             ("Total Observations", len(raw), "One row per retailer source observation."),
@@ -1138,23 +1145,25 @@ elif page == "Data Intake":
                     st.dataframe(item_df, use_container_width=True, hide_index=True)
     elif subview == "Live Crawl":
         st.caption("Capture one permitted public product page. This does not bypass login, CAPTCHA, anti-bot controls or rate limits.")
-        with st.container(border=True):
-            with st.form("live_crawl"):
+        with st.form("live_crawl"):
+            retailer_col, custom_col = st.columns(2)
+            with retailer_col:
                 retailer = st.selectbox("Retailer", ["Taobao", "Lazada", "Other retailer"])
+            with custom_col:
                 custom_retailer = st.text_input("Retailer name", disabled=retailer != "Other retailer")
-                url = st.text_input("Product detail URL", placeholder="https://...")
-                ptype = st.selectbox("Expected product type", ["Electric Toothbrush", "Replacement Brush Head", "Accessory", "Promotional Gift"])
-                allowed = st.checkbox("I reviewed the website's terms and have permission to collect this page.")
-                run = st.form_submit_button("Crawl and save", type="primary")
-            if run:
-                try:
-                    retailer_name = custom_retailer.strip() if retailer == "Other retailer" else retailer
-                    result = live_crawl(url.strip(), retailer_name, allowed, ptype)
-                    rid = save_raw(result)
-                    result["record_id"] = rid
-                    result["images_downloaded"] = download_page_images(rid, result["image_urls"])
-                    st.success(f"Captured {rid}. Dictionary Translation and Matching will run automatically."); st.rerun()
-                except Exception as exc: st.error(f"Crawl stopped: {exc}")
+            url = st.text_input("Product detail URL", placeholder="https://...")
+            ptype = st.selectbox("Expected product type", ["Electric Toothbrush", "Replacement Brush Head", "Accessory", "Promotional Gift"])
+            allowed = st.checkbox("I reviewed the website's terms and have permission to collect this page.")
+            run = st.form_submit_button("Crawl and save", type="primary")
+        if run:
+            try:
+                retailer_name = custom_retailer.strip() if retailer == "Other retailer" else retailer
+                result = live_crawl(url.strip(), retailer_name, allowed, ptype)
+                rid = save_raw(result)
+                result["record_id"] = rid
+                result["images_downloaded"] = download_page_images(rid, result["image_urls"])
+                st.success(f"Captured {rid}. Dictionary Translation and Matching will run automatically."); st.rerun()
+            except Exception as exc: st.error(f"Crawl stopped: {exc}")
     else:  # Incoming Records
         metrics([("Incoming Records", len(raw), "Original observations retained before translation."),("Taobao", int((raw.retailer.map(norm)=="taobao").sum()) if not raw.empty else 0, "Taobao observations."),("Lazada", int((raw.retailer.map(norm)=="lazada").sum()) if not raw.empty else 0, "Lazada observations."),("Translation Pending", int((raw.translation_status!="Verified").sum()) if not raw.empty else 0, "Includes unknown terms requiring review.")])
         if not raw.empty:
