@@ -9,7 +9,8 @@ import mimetypes
 import sqlite3
 import uuid
 import shutil
-from datetime import datetime, timezone
+import math
+from datetime import datetime, timezone, timedelta, date
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
@@ -23,9 +24,9 @@ APP_DIR = Path(__file__).resolve().parent
 DATA_DIR = APP_DIR / "data"
 DB_PATH = DATA_DIR / "portfolio_demo.db"
 BACKUP_DIR = DATA_DIR / "backups"
-USER_AGENT = "AIProductIntelligencePortfolioDemo/1.6"
-APP_VERSION = "1.6"
-SCHEMA_VERSION = 5
+USER_AGENT = "AIProductIntelligencePlatform/1.7"
+APP_VERSION = "1.7"
+SCHEMA_VERSION = 6
 DICTIONARY_VERSION = "DICT-1.1"
 
 st.set_page_config(page_title="AI Product Intelligence Platform", page_icon="🪥", layout="wide", initial_sidebar_state="expanded")
@@ -39,9 +40,9 @@ body, [data-testid="stAppViewContainer"], [data-testid="stSidebar"] {font-family
 [data-testid="stSidebar"] {background:#F7F9FC; border-right:1px solid #E7ECF2; min-width:16.25rem !important; max-width:16.25rem !important; width:16.25rem !important;}
 [data-testid="stSidebar"] > div:first-child {padding-top:.75rem;}
 [data-testid="stSidebar"] [data-testid="stRadio"] > label {display:none;}
-[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] {gap:5px !important;}
+[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] {gap:3px !important;}
 [data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label {
-    box-sizing:border-box; width:100%; min-height:37px; padding:.48rem .72rem !important;
+    box-sizing:border-box; width:100%; min-height:34px; padding:.38rem .68rem !important;
     margin:0 !important; border:1px solid transparent; border-radius:12px;
     background:transparent; transition:background .16s ease,border-color .16s ease,transform .16s ease;
 }
@@ -50,10 +51,10 @@ body, [data-testid="stAppViewContainer"], [data-testid="stSidebar"] {font-family
 [data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label > div:first-child {display:none !important;}
 [data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label p {font-size:.86rem; margin:0;}
 [data-testid="stSidebar"] hr {margin:.6rem 0 !important; border-color:#E8EDF3;}
-.sidebar-brand {padding:.2rem .15rem .35rem;}
-.sidebar-brand-kicker {font-size:.68rem; letter-spacing:.14em; font-weight:750; color:#7A8BA0; margin:0 0 .18rem 0;}
-.sidebar-brand-title {font-size:1.16rem; line-height:1.16; letter-spacing:-.025em; font-weight:760; color:#1D3553; margin:0;}
-.sidebar-brand-subtitle {font-size:.74rem; line-height:1.35; color:#7A8798; margin:.34rem 0 0 0;}
+.sidebar-brand {padding:.2rem .15rem .55rem; margin-bottom:.25rem;}
+.sidebar-brand-kicker {font-size:.66rem; letter-spacing:.13em; font-weight:750; color:#7A8BA0; margin:0 0 .38rem 0;}
+.sidebar-brand-title {font-size:1.12rem; line-height:1.12; letter-spacing:-.025em; font-weight:760; color:#1D3553; margin:0;}
+.sidebar-brand-subtitle {font-size:.72rem; line-height:1.3; color:#7A8798; margin:.42rem 0 0 0;}
 /* Keep Streamlit's sidebar collapse/expand affordances visible in both states. */
 [data-testid="stSidebarCollapseButton"], [data-testid="stSidebarExpandButton"], [data-testid="collapsedControl"] {
     display:flex !important; visibility:visible !important; opacity:1 !important; pointer-events:auto !important; z-index:100001 !important;
@@ -61,7 +62,7 @@ body, [data-testid="stAppViewContainer"], [data-testid="stSidebar"] {font-family
 [data-testid="stSidebarCollapseButton"] button, [data-testid="stSidebarExpandButton"] button, [data-testid="collapsedControl"] button {display:flex !important; visibility:visible !important; opacity:1 !important;}
 .overview-banner {
     display:flex; flex-direction:column; gap:.82rem; box-sizing:border-box; width:100%;
-    padding:1.05rem 1.25rem .95rem; margin:.15rem 0 1rem 0; border-radius:22px;
+    padding:1.05rem 1.25rem .95rem; margin:.55rem 0 1.15rem 0; border-radius:22px;
     background:linear-gradient(118deg,#173653 0%,#20566D 58%,#287E82 100%); color:#fff;
     box-shadow:0 10px 28px rgba(26,58,82,.10); overflow:hidden;
 }
@@ -100,6 +101,14 @@ div[data-testid="stMetric"] {background:#F8FAFC;border:1px solid #E7ECF2;padding
 .section-label {font-size:.75rem;letter-spacing:.1em;text-transform:uppercase;color:#43818d;font-weight:750;margin-bottom:.25rem;}
 .data-panel {border:1px solid #E6EBF1;border-radius:16px;padding:1rem 1.1rem;background:#FBFCFE;}
 .kpi-note {font-size:.78rem;color:#718096;}
+.operation-card {border:1px solid #E5EAF0;border-radius:16px;padding:.88rem 1rem;background:#FFFFFF;min-height:92px;}
+.operation-card-title {font-size:.78rem;color:#6B7A8C;font-weight:650;margin-bottom:.3rem;}
+.operation-card-value {font-size:1.45rem;line-height:1.18;color:#1D3553;font-weight:760;font-variant-numeric:tabular-nums;}
+.operation-card-note {font-size:.74rem;color:#8491A1;margin-top:.28rem;}
+.progress-track {height:9px;background:#E9EEF3;border-radius:99px;overflow:hidden;}
+.progress-fill {height:9px;background:linear-gradient(90deg,#52B8AE,#249A91);border-radius:99px;}
+.issue-card {border:1px solid #E5EAF0;border-radius:15px;padding:.8rem .95rem;background:#FBFCFE;margin-bottom:.4rem;}
+.small-muted {font-size:.76rem;color:#718096;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -436,6 +445,23 @@ def init_db():
     cur.execute("CREATE INDEX IF NOT EXISTS idx_raw_source_fingerprint ON raw_records(source_fingerprint)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_raw_batch_id ON raw_records(batch_id)")
 
+    # v1.7: product-group segmentation and persisted Operations planning.
+    for table_name in ("raw_records", "masters"):
+        cols = {r[1] for r in cur.execute(f"PRAGMA table_info({table_name})").fetchall()}
+        if "product_group" not in cols:
+            cur.execute(f"ALTER TABLE {table_name} ADD COLUMN product_group TEXT DEFAULT 'Dental Care'")
+        cur.execute(f"UPDATE {table_name} SET product_group='Dental Care' WHERE COALESCE(product_group,'')=''")
+
+    cur.execute("""CREATE TABLE IF NOT EXISTS staff_capacity (
+        staff_name TEXT NOT NULL, work_date TEXT NOT NULL, product_group TEXT NOT NULL DEFAULT 'Dental Care',
+        retailers_json TEXT NOT NULL DEFAULT '[]', work_hours REAL NOT NULL DEFAULT 8,
+        matching_capacity INTEGER NOT NULL DEFAULT 0, translation_capacity INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL, PRIMARY KEY(staff_name,work_date,product_group))""")
+    cur.execute("""CREATE TABLE IF NOT EXISTS intake_targets (
+        product_group TEXT NOT NULL, retailer_key TEXT NOT NULL, planned_volume INTEGER NOT NULL DEFAULT 0,
+        collection_due_date TEXT NOT NULL DEFAULT '', ingestion_capacity_daily INTEGER NOT NULL DEFAULT 100,
+        updated_at TEXT NOT NULL, PRIMARY KEY(product_group,retailer_key))""")
+
     # Backfill source fingerprints for existing records so re-uploading an old source row is idempotent.
     existing_raw = cur.execute("SELECT * FROM raw_records").fetchall()
     for raw_row in existing_raw:
@@ -585,7 +611,7 @@ def normalize_header(value) -> str:
     return value.strip("_")
 
 
-def canonicalize_import_row(row: dict, default_retailer: str, product_type: str) -> dict:
+def canonicalize_import_row(row: dict, default_retailer: str, product_type: str, product_group: str = "Dental Care") -> dict:
     normalized = {normalize_header(k): ("" if pd.isna(v) else str(v).strip()) for k, v in row.items()}
     aliases = {target: {normalize_header(a) for a in names} for target, names in IMPORT_ALIASES.items()}
     result = {}
@@ -600,6 +626,7 @@ def canonicalize_import_row(row: dict, default_retailer: str, product_type: str)
         result[target] = value
     result["retailer"] = result.get("retailer") or default_retailer or "CSV/Excel Upload"
     result["product_type"] = product_type
+    result["product_group"] = product_group
     result["original_extra_fields"] = {
         str(k): v for k, v in normalized.items()
         if k not in consumed and v and k not in {"product_type", "类别", "产品类别"}
@@ -688,13 +715,13 @@ def process_ingestion_batch(batch_id: str, retry_failed: bool = False, chunk_siz
                     conn = db()
                     columns = [
                         "record_id", "source_name", "source_url", "captured_at", "product_name", "brand", "model_number",
-                        "mpn", "sku", "gtin", "colour", "description", "image_urls", "product_type", "crawl_status", "is_demo",
+                        "mpn", "sku", "gtin", "colour", "description", "image_urls", "product_type", "product_group", "crawl_status", "is_demo",
                         "technology", "rechargeable", "battery_type", "cleaning_modes", "charging_interface", "movement_rate",
                         "retailer", *originals.keys(), "translation_status", "batch_id", "source_fingerprint", "original_extra_fields"
                     ]
                     values = [
                         rid, retailer, payload.get("source_url", ""), now_utc(), "", "", originals["original_model_number"],
-                        "", "", "", "", "", "[]", payload.get("product_type", "Electric Toothbrush"),
+                        "", "", "", "", "", "[]", payload.get("product_type", "Electric Toothbrush"), payload.get("product_group", "Dental Care"),
                         "CSV/Excel Import", 0, "", "", "", "", "", "", retailer,
                         *originals.values(), "Pending Translation", batch_id, fingerprint,
                         json.dumps(payload.get("original_extra_fields", {}), ensure_ascii=False)
@@ -715,7 +742,7 @@ def process_ingestion_batch(batch_id: str, retry_failed: bool = False, chunk_siz
     return refresh_ingestion_batch(batch_id)
 
 
-def save_raw(data):
+def save_raw(data, product_group="Dental Care"):
     rid = "RAW-LIVE-" + uuid.uuid4().hex[:8].upper()
     originals = {
         "original_product_name": data.get("product_name", ""), "original_brand": data.get("brand", ""),
@@ -726,8 +753,8 @@ def save_raw(data):
         "original_cleaning_modes": data.get("cleaning_modes", ""), "original_charging_interface": data.get("charging_interface", ""),
         "original_movement_rate": data.get("movement_rate", ""),
     }
-    cols = ["record_id","source_name","source_url","captured_at","product_name","brand","model_number","mpn","sku","gtin","colour","description","image_urls","product_type","crawl_status","is_demo","technology","rechargeable","battery_type","cleaning_modes","charging_interface","movement_rate","retailer"] + list(originals.keys()) + ["translation_status"]
-    values = [rid, data.get("source_name", ""), data["source_url"], data.get("captured_at", now_utc()), "", "", originals["original_model_number"], "", "", "", "", "", json.dumps(data.get("image_urls", [])), data.get("product_type", "Electric Toothbrush"), data.get("crawl_status", "Live Crawl"), 0, "", "", "", "", "", "", data.get("source_name", "")]
+    cols = ["record_id","source_name","source_url","captured_at","product_name","brand","model_number","mpn","sku","gtin","colour","description","image_urls","product_type","crawl_status","is_demo","technology","rechargeable","battery_type","cleaning_modes","charging_interface","movement_rate","retailer","product_group"] + list(originals.keys()) + ["translation_status"]
+    values = [rid, data.get("source_name", ""), data["source_url"], data.get("captured_at", now_utc()), "", "", originals["original_model_number"], "", "", "", "", "", json.dumps(data.get("image_urls", [])), data.get("product_type", "Electric Toothbrush"), data.get("crawl_status", "Live Crawl"), 0, "", "", "", "", "", "", data.get("source_name", ""), product_group]
     values += list(originals.values()) + ["Pending Translation"]
     placeholders = ",".join(["?"] * len(cols))
     write(f"INSERT INTO raw_records ({','.join(cols)}) VALUES ({placeholders})", tuple(values))
@@ -851,9 +878,12 @@ def approve_translation_mapping(review_id, standard_value, reviewer_notes, revie
           (standard_value.strip(), reviewer_notes.strip(), now_utc(), item["field_key"], item["source_term"]))
     # Re-run standardization for all records that use this newly approved term.
     affected = read_df("SELECT record_id FROM raw_records WHERE translation_status!='Verified'")
-    for rid in affected.record_id.tolist():
+    affected_ids = affected.record_id.tolist()
+    for rid in affected_ids:
         standardize_record(rid)
-    return True, "Mapping approved and dictionary updated."
+    new_matches = run_auto_matching(record_ids=affected_ids) if affected_ids else []
+    run_qc_validation()
+    return True, "Mapping approved, Dictionary updated and affected records rechecked."
 
 # ----------------------------- Matching engine -------------------------------
 def compare(incoming, master, field):
@@ -893,26 +923,94 @@ def latest_events():
     return events.drop_duplicates(subset=["record_id"], keep="first")
 
 
-def run_auto_matching(reprocess=False):
+def run_auto_matching(reprocess=False, record_ids=None, product_group=None):
     masters = read_df("SELECT * FROM masters WHERE status IN ('Approved','Ready for Use','Ready for Use with Warnings') ORDER BY mdm_id")
     raws = read_df("SELECT * FROM raw_records WHERE translation_status='Verified' ORDER BY captured_at")
+    if product_group and product_group != "All Product Groups":
+        raws = raws[raws.product_group.fillna("Dental Care").eq(product_group)].copy()
     latest = latest_events()
     latest_map = dict(zip(latest.record_id, latest.decision)) if not latest.empty else {}
     results = []
+    target_ids = set(record_ids or [])
     for _, raw in raws.iterrows():
         rid = raw["record_id"]
-        if not reprocess and rid in latest_map and latest_map[rid] in {"AUTO_MATCH", "HUMAN_REVIEW", "PRODUCT_CREATION_CANDIDATE", "HUMAN_MATCH", "SEND_TO_CREATION", "HOLD"}:
+        targeted_recheck = bool(target_ids) and rid in target_ids
+        if not reprocess and not targeted_recheck and rid in latest_map and latest_map[rid] in {"AUTO_MATCH", "HUMAN_REVIEW", "PRODUCT_CREATION_CANDIDATE", "HUMAN_MATCH", "SEND_TO_CREATION", "HOLD"}:
             continue
-        result = evaluate(raw.to_dict(), masters.to_dict("records"))
+        raw_group = str(raw.get("product_group") or "Dental Care")
+        same_group_masters = masters[masters.product_group.fillna("Dental Care").eq(raw_group)].copy() if not masters.empty else masters
+        result = evaluate(raw.to_dict(), same_group_masters.to_dict("records"))
         mdm_id = result["selected"]["MDM ID"] if result.get("selected") else ""
         write("INSERT INTO match_events VALUES (?,?,?,?,?,?)", ("MATCH-" + uuid.uuid4().hex[:10].upper(), rid, result["decision"], mdm_id, json.dumps(result, ensure_ascii=False), now_utc()))
         results.append((rid, result["decision"], mdm_id))
     return results
 
+def run_qc_validation():
+    """Run deterministic QC and persist a complete audit snapshot."""
+    qc_id = "QC-" + uuid.uuid4().hex[:10].upper()
+    master_scope = read_df("SELECT * FROM masters WHERE status IN ('Approved','Ready for Use','Ready for Use with Warnings','QC Failed')")
+    master_results = []
+    for _, r in master_scope.iterrows():
+        failures, warnings = [], []
+        for key, label in [("product_name","Product Name"),("brand","Brand"),("model_number","Model Number"),("colour","Colour"),("product_type","Product Type"),("source_url","Source URL")]:
+            if not is_captured(r.get(key)): failures.append(f"{label} is missing")
+        duplicate = read_df("SELECT mdm_id FROM masters WHERE COALESCE(product_group,'Dental Care')=? AND lower(trim(brand))=? AND lower(trim(model_number))=? AND lower(trim(colour))=? AND mdm_id<>?", (str(r.get("product_group") or "Dental Care"), norm(r.brand), norm(r.model_number), norm(r.colour), r.mdm_id))
+        if not duplicate.empty: failures.append("Duplicate Brand + Model + Colour identity")
+        for key, label in FEATURE_FIELDS:
+            if not is_captured(r.get(key)): warnings.append(f"Optional feature not disclosed: {label}")
+        status = "Fail" if failures else ("Pass with Warnings" if warnings else "Pass")
+        master_results.append({"Subject Type":"MDM Master","Subject ID":r.mdm_id,"MDM ID":r.mdm_id,"Product":r.product_name,"Status":status,"Failures":failures,"Warnings":warnings})
+        new_status = "QC Failed" if failures else ("Ready for Use with Warnings" if warnings else "Ready for Use")
+        write("UPDATE masters SET status=? WHERE mdm_id=?", (new_status, r.mdm_id))
+        write("INSERT INTO qc_subject_results VALUES (?,?,?,?,?,?,?,?)", ("QCR-"+uuid.uuid4().hex[:10], qc_id, "MDM Master", r.mdm_id, r.mdm_id, status, json.dumps({"failures":failures,"warnings":warnings}, ensure_ascii=False), now_utc()))
+    link_results = []
+    links = read_df("SELECT me.* FROM match_events me JOIN raw_records rr ON rr.record_id=me.record_id WHERE me.decision IN ('AUTO_MATCH','HUMAN_MATCH') AND COALESCE(rr.translation_status,'') NOT LIKE 'Archived%'")
+    for _, ev in links.iterrows():
+        src = one("SELECT * FROM raw_records WHERE record_id=?", (ev.record_id,))
+        master = one("SELECT * FROM masters WHERE mdm_id=?", (ev.mdm_id,))
+        failures, warnings = [], []
+        if not src or not master:
+            failures.append("Incoming record or MDM Master could not be found")
+        else:
+            for key, label in [("brand","Brand"),("model_number","Model Number"),("colour","Colour")]:
+                if not is_captured(src.get(key)) or not is_captured(master.get(key)): failures.append(f"{label} missing")
+                elif norm(src.get(key)) != norm(master.get(key)): failures.append(f"{label} mismatch")
+            if src.get("translation_status") != "Verified": failures.append("Source record is not Translation Verified")
+            if not is_captured(src.get("source_url")) or not is_captured(src.get("retailer") or src.get("source_name")): failures.append("Source provenance is incomplete")
+        status = "Fail" if failures else "Pass"
+        link_results.append({"Subject Type":"Matched Source Link","Subject ID":ev.record_id,"MDM ID":ev.mdm_id,"Product":master.get("product_name") if master else "","Status":status,"Failures":failures,"Warnings":warnings})
+        write("INSERT INTO qc_subject_results VALUES (?,?,?,?,?,?,?,?)", ("QCR-"+uuid.uuid4().hex[:10], qc_id, "Matched Source Link", ev.record_id, ev.mdm_id, status, json.dumps({"failures":failures,"warnings":warnings}, ensure_ascii=False), now_utc()))
+    combined = master_results + link_results
+    result_json = json.dumps(combined, ensure_ascii=False)
+    write("INSERT INTO qc_runs VALUES (?,?,?)", (qc_id, result_json, now_utc()))
+    return {"qc_id":qc_id,"masters_checked":len(master_results),"links_checked":len(link_results),"failed":sum(1 for x in combined if x["Status"]=="Fail"),"warnings":sum(1 for x in combined if x["Status"]=="Pass with Warnings")}
+
+
+def add_business_days(start_date, number_of_days):
+    current = start_date
+    remaining = max(0, int(number_of_days))
+    while remaining:
+        current += timedelta(days=1)
+        if current.weekday() < 5:
+            remaining -= 1
+    return current
+
+
+def capacity_days(workload, daily_capacity):
+    return 0 if workload <= 0 else (math.ceil(workload / daily_capacity) if daily_capacity > 0 else None)
+
+
+def local_business_date():
+    """Current calendar date in the app operator timezone (Malaysia, UTC+8)."""
+    return (datetime.now(timezone.utc) + timedelta(hours=8)).date()
+
+
 def run_automatic_pipeline():
-    """Run dictionary translation and strict Python matching on eligible records."""
+    """Run dictionary translation, strict matching and QC for newly matched items."""
     standardize_all_pending()
-    run_auto_matching()
+    new_matches = run_auto_matching()
+    run_qc_validation()
+    return new_matches
 
 
 # ----------------------------- Completeness / UI helpers ---------------------
@@ -929,50 +1027,38 @@ def hero(phase, title, subtitle):
 
 
 def metrics(items):
+    if not items:
+        return
     cols = st.columns(len(items))
-    for col, (label, value, help_text) in zip(cols, items): col.metric(label, value, help=help_text)
+    for col, item in zip(cols, items):
+        label, value = item[0], item[1]
+        help_text = item[2] if len(item) > 2 else None
+        col.metric(label, value, help=help_text)
 
 
-def overview_banner(phase, title, subtitle, items):
-    """Render the Overview title and four KPIs inside one responsive gradient banner."""
-    cards = []
-    for label, value, help_text in items:
-        safe_label = html_lib.escape(str(label))
-        safe_value = html_lib.escape(f"{value:,}" if isinstance(value, (int, float)) else str(value))
-        safe_help = html_lib.escape(str(help_text), quote=True)
-        cards.append(
-            f'<div class="overview-kpi" title="{safe_help}">'
-            f'<div class="overview-kpi-label">{safe_label}</div>'
-            f'<div class="overview-kpi-value">{safe_value}</div>'
-            '</div>'
-        )
+def overview_banner(phase, title, subtitle, items=None):
+    """Render a title banner only; Overview KPI cards stay independent below it."""
     st.markdown(
         '<section class="overview-banner">'
-        '<div class="overview-banner-top">'
         '<div class="overview-banner-copy">'
         f'<div class="eyebrow">{html_lib.escape(str(phase))}</div>'
         f'<h1>{html_lib.escape(str(title))}</h1>'
         f'<p class="banner-subtitle">{html_lib.escape(str(subtitle))}</p>'
-        '</div>'
-        f'<div class="overview-kpi-group">{"".join(cards)}</div>'
-        '</div>'
-        '<div class="overview-stage-rail">'
-        '<span class="overview-stage">Data Intake</span><span class="overview-stage-arrow">→</span>'
-        '<span class="overview-stage">Translation</span><span class="overview-stage-arrow">→</span>'
-        '<span class="overview-stage">Data Matching</span><span class="overview-stage-arrow">↔</span>'
-        '<span class="overview-stage">MDM Catalogue</span>'
-        '</div>'
-        '</section>',
+        '</div></section>',
         unsafe_allow_html=True,
     )
 
 
 def link_table(df, source_col="Source Link"):
-    if df.empty:
+    """Legacy-compatible compact cards; never render spreadsheet-style record grids."""
+    if df is None or df.empty:
         st.info("No records to display.")
         return
-    config = {source_col: st.column_config.LinkColumn(source_col, display_text="Open source", help="Open the original retailer/source page")}
-    st.dataframe(df, use_container_width=True, hide_index=True, column_config=config)
+    for _, row in df.iterrows():
+        with st.container(border=True):
+            st.markdown(f"**{row.get('Product Name (Original)', 'Unnamed product')}**")
+            st.caption(f"{row.get('Brand (Original','')} · {row.get('Model Number','')} · {row.get('Retailer','')}")
+            if row.get(source_col): st.link_button("Open source", str(row.get(source_col)))
 
 
 def make_original_record_view(raw):
@@ -1005,13 +1091,13 @@ with st.sidebar:
         '</div>',
         unsafe_allow_html=True,
     )
-    st.caption(f"PORTFOLIO DEMONSTRATION · V{APP_VERSION}")
-    page = st.radio("NAVIGATION", ["Overview", "Data Intake", "Translation", "Matching", "MDM Catalogue", "Product Creation", "QC & Insights", "Ready for Use"])
+    st.caption(f"OPERATIONS WORKSPACE · V{APP_VERSION}")
+    page = st.radio("NAVIGATION", ["Overview", "Data Intake", "Translation", "MDM & Matching", "Product Creation", "QC & Insights", "Ready for Use"])
     st.divider()
     st.markdown("**Workspace**")
-    st.success("DEMO MODE")
+    st.caption("OPERATIONS WORKSPACE")
     st.caption("Python Dictionary validation · Strict identity checks")
-    if st.button("Reset demo data", use_container_width=True, help="Back up and recreate the bundled demo dataset; removes local user changes."):
+    if st.button("Reset local workspace", use_container_width=True, help="Back up and recreate the starter dataset; removes local user changes."):
         if DB_PATH.exists():
             backup_path = BACKUP_DIR / f"portfolio_demo_before_reset_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
             BACKUP_DIR.mkdir(parents=True, exist_ok=True)
@@ -1021,7 +1107,7 @@ with st.sidebar:
             if k.startswith(("match_", "translation_", "qc_", "live_", "intake_", "selected_")):
                 del st.session_state[k]
         init_db(); run_automatic_pipeline(); st.rerun()
-    st.caption("Reset creates a backup first. Do not use it if you want to retain your own imported records.")
+    st.caption("A backup is created first. Use reset only when you want to remove local imports and saved work.")
 
 # ================================= OVERVIEW ===================================
 if page == "Overview":
@@ -1030,390 +1116,590 @@ if page == "Overview":
     events = latest_events()
     verified = int((raw.translation_status == "Verified").sum()) if not raw.empty else 0
     pending_terms = int(read_df("SELECT COUNT(*) AS n FROM translation_reviews WHERE status='Pending'").iloc[0]["n"])
-    overview_banner(
-        "AI PLATFORM",
-        "Product Intelligence",
-        "AI-Assisted Product Data Operations",
-        [
-            ("Raw Observations", len(raw), "Incoming retailer source observations retained in Raw Staging."),
-            ("Translation Verified", verified, "All populated controlled fields have exact approved Dictionary mappings."),
-            ("Unmapped Terms", pending_terms, "Terms waiting for human translation review."),
-            ("MDM Records", len(masters), "Current Master Product Catalogue records."),
-        ],
-    )
-    st.subheader("End-to-end workflow")
+    overview_banner("AI PLATFORM", "Product Intelligence", "AI-Assisted Product Data Operations", [])
+    st.markdown('<div style="height:8px"></div>', unsafe_allow_html=True)
+    metrics([
+        ("Raw Observations", len(raw), "Retailer source observations retained in Raw Staging."),
+        ("Translation Verified", verified, "Records with approved controlled Dictionary values."),
+        ("Pending Review Items", pending_terms, "Unknown controlled terms waiting for review."),
+        ("MDM Catalogue", len(masters), "Master Products available in the catalogue."),
+    ])
+    st.markdown("### End-to-end workflow")
     st.graphviz_chart(r"""digraph workflow {
-  graph [rankdir=TB, bgcolor="transparent", pad="0.28", nodesep="0.38", ranksep="0.50", splines=spline, outputorder=edgesfirst];
-  node [shape=box, style="rounded,filled", fontname="Arial", fontsize=12, penwidth=1.35, margin="0.22,0.14", color="#D3DDE8", fillcolor="#F8FAFC", fontcolor="#20344D"];
-  edge [fontname="Arial", fontsize=10, color="#8A9AAF", fontcolor="#52657D", penwidth=1.35, arrowsize=0.78];
+      graph [rankdir=TB, bgcolor="transparent", pad="0.20", nodesep="0.34", ranksep="0.44", splines=spline, outputorder=edgesfirst];
+      node [shape=box, style="rounded,filled", fontname="Arial", fontsize=12, penwidth=1.35, margin="0.22,0.14", color="#D3DDE8", fillcolor="#F8FAFC", fontcolor="#20344D"];
+      edge [fontname="Arial", fontsize=10, color="#8A9AAF", fontcolor="#52657D", penwidth=1.35, arrowsize=0.78];
+      intake [label="1 · DATA INTAKE\nRaw product observations", fillcolor="#EFF6FF", color="#9CC5F0"];
+      translate [label="2 · TRANSLATION\nApproved Dictionary lookup", fillcolor="#ECFDF5", color="#9ADBC2"];
+      tcheck [label="All controlled terms approved?", fillcolor="#FFF8E8", color="#E7C77D", penwidth=1.7];
+      treview [label="HUMAN TRANSLATION REVIEW\nReview unknown terms and approve mappings", fillcolor="#FFF8E8", color="#E7C77D"];
+      matching [label="3 · MATCHING\nML-based / LLM-based decision support\nPython strict identity validation", fillcolor="#EEF2FF", color="#B4BFF4"];
+      mdm [shape=cylinder, label="MDM CATALOGUE\nExisting Master Products", fillcolor="#F1F5F9", color="#9AAABD", penwidth=1.6];
+      mcheck [label="Identity decision verified?", fillcolor="#FFF7ED", color="#F0BD84", penwidth=1.7];
+      mreview [label="HUMAN MATCHING REVIEW\nResolve missing / conflicting / ambiguous cases", fillcolor="#FFF8E8", color="#E7C77D"];
+      creation [label="4 · PRODUCT CREATION\nOnly after confirming no existing MDM product", fillcolor="#F5F3FF", color="#C7B9F1"];
+      qc [label="5 · QC & INSIGHTS\nAttributes · duplicates · source traceability", fillcolor="#F1F5F9", color="#B7C3D1"];
+      ready [label="6 · READY FOR USE\nQuality-checked Master Data", fillcolor="#ECFDF3", color="#9AD8AC", penwidth=1.6];
+      intake -> translate -> tcheck;
+      tcheck -> matching [label="YES"];
+      tcheck -> treview [label="NO"];
+      treview -> translate [label="Approved mapping; re-check"];
+      matching -> mdm [dir=both, label="Search / compare"];
+      matching -> mcheck;
+      mcheck -> ready [label="YES"];
+      mcheck -> mreview [label="NO"];
+      mreview -> matching [label="Existing product"];
+      mreview -> creation [label="New product confirmed"];
+      mreview -> mreview [label="Insufficient evidence"];
+      creation -> qc [label="Draft approved"];
+      ready -> qc [dir=back, label="Re-validation after changes"];
+      qc -> ready;
+    }""", use_container_width=True)
+    st.caption("The MDM Catalogue is the reference dataset used by Matching. Human Review is reserved for missing, conflicting or ambiguous evidence.")
 
-  intake [label="1 · DATA INTAKE\nRaw Chinese product observations", fillcolor="#EFF6FF", color="#9CC5F0"];
-  translate [label="2 · TRANSLATION\nPython + Approved Dictionary", fillcolor="#ECFDF5", color="#9ADBC2"];
-  tcheck [label="All populated controlled terms\nfound in the approved Dictionary?", fillcolor="#FFF8E8", color="#E7C77D", penwidth=1.7];
-  treview [label="HUMAN TRANSLATION REVIEW\nApprove unknown term and add Dictionary mapping", fillcolor="#FFF8E8", color="#E7C77D"];
-
-  matching [label="3 · MATCHING\nML-based / LLM-based decision support\nPython independently checks identity rules", fillcolor="#EEF2FF", color="#B4BFF4"];
-  mdm [shape=cylinder, label="MDM CATALOGUE\nExisting Master Products", fillcolor="#F1F5F9", color="#9AAABD", penwidth=1.6];
-  mcheck [label="Matching decision\nverified?", fillcolor="#FFF7ED", color="#F0BD84", penwidth=1.7];
-  mreview [label="HUMAN MATCHING REVIEW\nResolve missing / conflicting / ambiguous cases", fillcolor="#FFF8E8", color="#E7C77D"];
-  hdecision [label="Reviewer confirms\nwhich outcome?", fillcolor="#FFF7ED", color="#F0BD84", penwidth=1.7];
-  pycheck [label="PYTHON RE-VERIFICATION\nExact Brand + Model Number + Colour check", fillcolor="#F1F5F9", color="#B7C3D1"];
-  creation [label="4 · PRODUCT CREATION\nOnly after confirming no existing MDM product", fillcolor="#F5F3FF", color="#C7B9F1"];
-  hold [label="HOLD / EVIDENCE NEEDED\nKeep the case in the review queue", fillcolor="#FFF7ED", color="#F0BD84"];
-  qc [label="5 · QC & INSIGHTS\nValidate Master attributes, source link, duplicates and completeness", fillcolor="#F1F5F9", color="#B7C3D1"];
-  ready [label="6 · READY FOR USE\nQuality-checked Master Data", fillcolor="#ECFDF3", color="#9AD8AC", penwidth=1.6];
-
-  intake -> translate -> tcheck;
-  tcheck -> matching [label="YES"];
-  tcheck -> treview [label="NO"];
-  treview -> translate [label="Approved mapping; re-check"];
-
-  matching -> mdm [dir=both, label="Search / compare candidates"];
-  matching -> mcheck;
-  mcheck -> qc [label="AUTO MATCH"];
-  mcheck -> mreview [label="UNCERTAIN / CONFLICT"];
-  mreview -> hdecision;
-  hdecision -> pycheck [label="Link to existing MDM"];
-  pycheck -> qc [label="Python check passes"];
-  hdecision -> creation [label="Confirmed no existing MDM"];
-  hdecision -> hold [label="Insufficient evidence"];
-  hold -> mreview [label="Re-open when evidence arrives"];
-  creation -> qc [label="Draft approved"];
-  qc -> ready;
-}""", use_container_width=True)
-    st.caption("Auto-translated records move into Matching. Unmapped terms and uncertain identity cases pause for human review; they are not silently passed.")
-    with st.expander("What each stage does"):
-        st.markdown("""
-        - **Data Intake:** collect CSV / Excel / permitted live-crawl observations and keep original source text.
-        - **Translation:** Python looks up exact approved Brand / Colour / Feature mappings. Unknown terms wait for human approval; Product Name is preserved when no title mapping exists.
-        - **Matching:** ML-based or LLM-based decision support is the planned model layer. Python independently enforces Brand + Model Number + Colour rules.
-        - **MDM Catalogue:** the current set of approved Master Products used as matching candidates.
-        - **Product Creation:** only for records confirmed not to exist in MDM.
-        - **QC:** validate Master attributes, source-to-MDM links, duplicates, completeness and traceability.
-        """)
-
-# ================================= DATA INTAKE ================================
 elif page == "Data Intake":
-    hero("PHASE 1", "Data Intake", "Bring retailer observations into Raw Staging. The original Chinese source values remain unchanged.")
+    hero("PHASE 1", "Data Intake", "Bring retailer observations into Raw Staging while preserving the original source values.")
     raw = read_df("SELECT * FROM raw_records WHERE COALESCE(translation_status,'') NOT LIKE 'Archived%' ORDER BY captured_at DESC")
-    subview = st.segmented_control("DATA INTAKE", ["Incoming Records", "Intake Dashboard", "CSV / Excel Import", "Live Crawl"], default="Incoming Records", key="data_intake_view", label_visibility="collapsed")
+    subview = st.segmented_control("DATA INTAKE", ["Incoming Records", "Intake Dashboard", "CSV / Excel Import", "Live Crawl"], default="Intake Dashboard", key="data_intake_view", label_visibility="collapsed")
     if subview == "Intake Dashboard":
-        metrics([
-            ("Total Observations", len(raw), "One row per retailer source observation."),
-            ("Taobao", int((raw.retailer.map(norm) == "taobao").sum()) if not raw.empty else 0, "Source observations from Taobao."),
-            ("Lazada", int((raw.retailer.map(norm) == "lazada").sum()) if not raw.empty else 0, "Source observations from Lazada."),
-            ("Other / Upload", int((~raw.retailer.map(norm).isin(["taobao", "lazada"])).sum()) if not raw.empty else 0, "Other retailers or uploaded datasets."),
-        ])
-        left, right = st.columns(2)
-        with left:
-            st.markdown("**Records by retailer**")
-            if not raw.empty:
-                retailer_counts = raw.groupby(raw.retailer.fillna("Not specified")).size().rename("Records").sort_values(ascending=False)
-                st.bar_chart(retailer_counts)
-        with right:
-            st.markdown("**Records by pipeline status**")
-            if not raw.empty:
-                status_counts = raw.groupby(raw.translation_status.fillna("Not processed")).size().rename("Records").sort_values(ascending=False)
-                st.bar_chart(status_counts)
-        st.markdown("**Recent ingestion batches**")
-        batches = read_df("SELECT batch_id,source_file,total_records,imported_records,duplicate_records,failed_records,status,created_at FROM ingestion_batches ORDER BY created_at DESC LIMIT 10")
-        if batches.empty: st.caption("No file-import batches yet. The bundled demo observations are seeded sample data.")
-        else: st.dataframe(batches, use_container_width=True, hide_index=True)
-    elif subview == "CSV / Excel Import":
-        st.caption("Upload a CSV or Excel file. Python stages the rows, processes them in chunks, then automatically starts Translation and Matching for successfully imported records.")
-        template_rows = [
-            {"retailer": "Taobao", "product_name": "飞利浦 Sonicare 充电式声波震动牙刷", "brand": "飞利浦", "model_number": "HX6511/50", "colour": "白色", "technology": "声波震动", "rechargeable": "充电式", "battery_type": "锂离子电池", "cleaning_modes": "日常清洁;敏感模式", "charging_interface": "USB-C", "description": "示例中文原始资料", "source_url": "https://example.com/source/HX6511-50"},
-            {"retailer": "Lazada", "product_name": "松下电动牙刷 EW-DC31 黑色", "brand": "松下", "model_number": "EW-DC31", "colour": "黑色", "technology": "声波震动", "rechargeable": "充电式", "battery_type": "锂电池", "cleaning_modes": "日常清洁", "charging_interface": "Type-C", "description": "示例中文原始资料", "source_url": "https://example.com/source/EW-DC31"},
+        available_groups = sorted(x for x in raw.product_group.dropna().astype(str).unique().tolist() if x) if not raw.empty else ["Dental Care"]
+        group_options = list(dict.fromkeys(available_groups + ["Beauty & Personal Care", "Home Appliances", "Consumer Electronics"]))
+        selected_group = st.selectbox("Product Group", group_options, index=group_options.index("Dental Care") if "Dental Care" in group_options else 0, key="intake_product_group")
+        group_raw = raw[raw.product_group.fillna("Dental Care").eq(selected_group)].copy() if not raw.empty else pd.DataFrame()
+        found_retailers = sorted(x for x in group_raw.retailer.dropna().astype(str).unique().tolist() if x)
+        retailer_options = list(dict.fromkeys(found_retailers + ["Taobao", "Tmall", "Lazada", "JD.com", "Pinduoduo", "Suning"]))
+        selected_retailers = st.multiselect("Retailer · Select one or more platforms", retailer_options, default=found_retailers, key="intake_retailers")
+        use_retailers = selected_retailers if selected_retailers else retailer_options
+        if not selected_retailers:
+            st.caption("No retailer selected means All Retailers.")
+        filtered = group_raw[group_raw.retailer.fillna("Not specified").isin(use_retailers)].copy() if not group_raw.empty else pd.DataFrame()
+        selected_all = set(use_retailers) >= set(found_retailers) if found_retailers else True
+        retailer_key = "__ALL__" if selected_all else "|".join(sorted(use_retailers))
+        loaded = len(filtered)
+        batch_queue = read_df("""SELECT i.status, i.row_payload, b.default_retailer
+            FROM ingestion_batch_items i JOIN ingestion_batches b ON b.batch_id=i.batch_id
+            WHERE i.status IN ('Pending','Processing','Failed')""")
+        pending_intake = 0
+        if not batch_queue.empty:
+            for _, queue_item in batch_queue.iterrows():
+                try: queue_payload = json.loads(queue_item.row_payload or "{}")
+                except Exception: queue_payload = {}
+                queue_group = str(queue_payload.get("product_group") or "Dental Care")
+                queue_retailer = str(queue_payload.get("retailer") or queue_item.default_retailer or "CSV/Excel Upload")
+                if queue_group == selected_group and queue_retailer in use_retailers:
+                    pending_intake += 1
+        # Loaded records have already been saved to Raw Staging; queued/failed batch rows are not counted as loaded.
+        completed = loaded
+        saved_plan = one("SELECT * FROM intake_targets WHERE product_group=? AND retailer_key=?", (selected_group, retailer_key))
+        default_target = int(saved_plan["planned_volume"]) if saved_plan else loaded
+        default_due = date.fromisoformat(saved_plan["collection_due_date"]) if saved_plan and saved_plan.get("collection_due_date") else local_business_date() + timedelta(days=5)
+        default_daily = int(saved_plan["ingestion_capacity_daily"]) if saved_plan else 100
+        st.markdown("#### Intake volume")
+        intake_metrics = [
+            ("Expected Total Volume", default_target, "Editable planning target for the selected product group and retailer scope."),
+            ("Crawled / Loaded", loaded, "Source records already stored in Raw Staging."),
+            ("Pending", pending_intake, "Import rows waiting to be processed or retried; not yet loaded into Raw Staging."),
+            ("Completed", completed, "Records successfully imported and saved in Raw Staging."),
         ]
-        template_csv = pd.DataFrame(template_rows).to_csv(index=False).encode("utf-8-sig")
-        with st.container(border=True):
-            st.download_button("Download CSV template", data=template_csv, file_name="product_data_ingestion_template.csv", mime="text/csv")
-            uploaded_file = st.file_uploader("Choose a CSV or Excel file", type=["csv", "xlsx"], key="ingestion_file_upload")
-            c1, c2 = st.columns(2)
-            with c1:
-                fallback_retailer = st.selectbox("Default retailer", ["Not specified", "Taobao", "Lazada", "Other retailer"], key="ingestion_default_retailer")
-                custom_fallback = st.text_input("Custom retailer name", disabled=fallback_retailer != "Other retailer", key="ingestion_custom_retailer")
-            with c2:
-                import_product_type = st.selectbox("Product type", ["Electric Toothbrush", "Replacement Brush Head", "Accessory", "Promotional Gift"], key="ingestion_product_type")
-            if uploaded_file is not None:
-                try:
-                    file_bytes = uploaded_file.getvalue()
-                    if uploaded_file.name.lower().endswith(".csv"):
-                        try: preview_df = pd.read_csv(io.BytesIO(file_bytes), dtype=str, keep_default_na=False, encoding="utf-8-sig")
-                        except UnicodeDecodeError: preview_df = pd.read_csv(io.BytesIO(file_bytes), dtype=str, keep_default_na=False, encoding="gb18030")
-                        source_type = "CSV"
+        metrics([item for item in intake_metrics if int(item[1]) > 0 and (item[0] != "Expected Total Volume" or bool(saved_plan))])
+        if not saved_plan:
+            st.info("Set the expected volume and collection date in the operation plan below to activate collection and ingestion estimates.")
+        planned_remaining = max(0, default_target - loaded)
+        collection_progress = min(1.0, loaded / default_target) if saved_plan and default_target else 0.0
+        process_total = completed + pending_intake
+        process_progress = min(1.0, completed / process_total) if process_total else 1.0
+        c1, c2 = st.columns(2)
+        with c1:
+            st.markdown("**Collection progress**")
+            if saved_plan:
+                st.markdown(f'<div class="small-muted">{loaded:,} loaded · {planned_remaining:,} remaining · {collection_progress:.0%}</div><div class="progress-track"><div class="progress-fill" style="width:{collection_progress*100:.1f}%"></div></div>', unsafe_allow_html=True)
+            else:
+                st.caption(f"{loaded:,} records are currently loaded. Save an expected volume to track collection progress.")
+        with c2:
+            st.markdown("**Intake processing progress**")
+            st.markdown(f'<div class="small-muted">{completed:,} completed · {pending_intake:,} pending · {process_progress:.0%}</div><div class="progress-track"><div class="progress-fill" style="width:{process_progress*100:.1f}%"></div></div>', unsafe_allow_html=True)
+        with st.expander("Adjust collection plan and system-ingestion estimate", expanded=not bool(saved_plan)):
+            with st.form("intake_plan_form"):
+                pc1, pc2, pc3 = st.columns(3)
+                plan_widget_key = re.sub(r"[^A-Za-z0-9_]+", "_", f"{selected_group}_{retailer_key}")
+                with pc1: planned_input = st.number_input("Expected total volume", min_value=max(1, loaded), max_value=10000000, value=max(1, loaded, default_target), step=50, key=f"plan_volume_{plan_widget_key}")
+                with pc2: collection_due_input = st.date_input("Estimated collection completion", value=default_due, key=f"collection_due_{plan_widget_key}")
+                with pc3: ingestion_rate_input = st.number_input("Daily system-ingestion capacity", min_value=1, max_value=100000, value=max(1, default_daily), step=25, key=f"ingestion_rate_{plan_widget_key}")
+                save_plan = st.form_submit_button("Save operation plan", type="primary")
+            if save_plan:
+                write("""INSERT INTO intake_targets(product_group,retailer_key,planned_volume,collection_due_date,ingestion_capacity_daily,updated_at)
+                    VALUES (?,?,?,?,?,?) ON CONFLICT(product_group,retailer_key) DO UPDATE SET planned_volume=excluded.planned_volume,
+                    collection_due_date=excluded.collection_due_date,ingestion_capacity_daily=excluded.ingestion_capacity_daily,updated_at=excluded.updated_at""",
+                    (selected_group, retailer_key, int(planned_input), collection_due_input.isoformat(), int(ingestion_rate_input), now_utc()))
+                st.success("Operation plan saved."); st.rerun()
+        estimated_system_days = capacity_days(planned_remaining + pending_intake, default_daily)
+        estimated_system_date = add_business_days(default_due, estimated_system_days or 0)
+        t1, t2 = st.columns(2)
+        with t1:
+            st.markdown("**Estimated Collection Completion**")
+            st.markdown(f"### {default_due.strftime('%d %b %Y') if saved_plan else 'Not planned'}")
+            st.caption("Editable Operations planning date.")
+        with t2:
+            st.markdown("**Estimated System Ingestion Completion**")
+            st.markdown(f"### {estimated_system_date.strftime('%d %b %Y') if saved_plan else 'Not available'}")
+            st.caption(f"Calculated using {default_daily:,} records/day and the remaining intake volume." if saved_plan else "Save an operation plan to calculate this date.")
+        st.divider()
+        today_key = local_business_date().isoformat()
+        staff_rows = read_df("SELECT * FROM staff_capacity WHERE work_date=? AND product_group=? ORDER BY staff_name", (today_key, selected_group))
+        st.markdown("#### Retailer workload")
+        retailer_rows = []
+        for retailer_name in sorted(x for x in filtered.retailer.dropna().astype(str).unique().tolist() if x) if not filtered.empty else []:
+            sub = filtered[filtered.retailer == retailer_name]
+            retailer_rows.append((retailer_name, len(sub), int((sub.translation_status != "Verified").sum())))
+        if not filtered.empty:
+            st.caption(f"Showing {len(filtered):,} incoming observations for {selected_group} across {len(use_retailers)} selected retailer(s).")
+        elif not saved_plan:
+            st.info(f"No incoming records are available for {selected_group} yet. Use CSV / Excel Import or Live Crawl to start this Product Group.")
+        if retailer_rows:
+            cols = st.columns(min(3, len(retailer_rows)))
+            for i, (retailer_name, count, needs_review) in enumerate(retailer_rows):
+                with cols[i % len(cols)]:
+                    with st.container(border=True):
+                        st.markdown(f"**{retailer_name}**")
+                        st.metric("Loaded observations", count)
+                        if needs_review > 0:
+                            st.caption(f"{needs_review} not yet translation-verified")
+                        assigned_names = []
+                        for _, assigned_profile in staff_rows.iterrows():
+                            try: assigned_platforms = json.loads(assigned_profile.retailers_json or "[]")
+                            except Exception: assigned_platforms = []
+                            if not assigned_platforms or retailer_name in assigned_platforms:
+                                assigned_names.append(str(assigned_profile.staff_name))
+                        st.caption("Assigned: " + (", ".join(assigned_names) if assigned_names else "Not assigned"))
+        else:
+            st.caption("No retailer observations are available for the selected filters yet.")
+        st.divider()
+        st.markdown("#### Team Capacity & Workload Planning")
+        st.caption("Staff can enter their own expected daily output. Team capacity and review completion estimates update from the saved profiles.")
+        staff_names = staff_rows.staff_name.tolist() if not staff_rows.empty else []
+        profile_choice = st.selectbox("Staff profile", ["＋ Add staff profile"] + staff_names, key="capacity_profile_choice")
+        with st.form("staff_capacity_form"):
+            if profile_choice == "＋ Add staff profile":
+                staff_name = st.text_input("Staff name", placeholder="e.g. Staff A")
+                default_assigned = selected_retailers
+                default_hours, default_match, default_translation = 8.0, 25, 15
+            else:
+                existing_profile = staff_rows[staff_rows.staff_name == profile_choice].iloc[0].to_dict()
+                staff_name = profile_choice
+                try: default_assigned = json.loads(existing_profile.get("retailers_json") or "[]")
+                except Exception: default_assigned = []
+                default_hours = float(existing_profile.get("work_hours", 8))
+                default_match = int(existing_profile.get("matching_capacity", 0))
+                default_translation = int(existing_profile.get("translation_capacity", 0))
+            assigned = st.multiselect("Retailers assigned", retailer_options, default=[x for x in default_assigned if x in retailer_options], key=f"capacity_assigned_retailers_{re.sub(r'[^A-Za-z0-9_]+', '_', profile_choice)}")
+            sc1, sc2, sc3 = st.columns(3)
+            with sc1: hours = st.number_input("Working hours today", min_value=0.5, max_value=16.0, value=default_hours, step=0.5, key=f"capacity_hours_{re.sub(r'[^A-Za-z0-9_]+', '_', profile_choice)}")
+            with sc2: match_capacity = st.number_input("Matching cases / day", min_value=0, max_value=1000, value=default_match, step=5, key=f"capacity_matching_{re.sub(r'[^A-Za-z0-9_]+', '_', profile_choice)}")
+            with sc3: translation_capacity = st.number_input("Translation review items / day", min_value=0, max_value=1000, value=default_translation, step=5, key=f"capacity_translation_{re.sub(r'[^A-Za-z0-9_]+', '_', profile_choice)}")
+            save_capacity = st.form_submit_button("Save staff capacity", type="primary")
+        if save_capacity:
+            if not str(staff_name).strip():
+                st.error("Enter a staff name before saving the profile.")
+            else:
+                write("""INSERT INTO staff_capacity(staff_name,work_date,product_group,retailers_json,work_hours,matching_capacity,translation_capacity,updated_at)
+                    VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(staff_name,work_date,product_group) DO UPDATE SET retailers_json=excluded.retailers_json,
+                    work_hours=excluded.work_hours,matching_capacity=excluded.matching_capacity,translation_capacity=excluded.translation_capacity,updated_at=excluded.updated_at""",
+                    (staff_name.strip(), today_key, selected_group, json.dumps(assigned, ensure_ascii=False), float(hours), int(match_capacity), int(translation_capacity), now_utc()))
+                st.success(f"Capacity saved for {staff_name.strip()}."); st.rerun()
+        staff_rows = read_df("SELECT * FROM staff_capacity WHERE work_date=? AND product_group=? ORDER BY staff_name", (today_key, selected_group))
+        matching_team_capacity, translation_team_capacity = 0, 0
+        for _, profile in staff_rows.iterrows():
+            try: profile_retailers = json.loads(profile.retailers_json or "[]")
+            except Exception: profile_retailers = []
+            if not profile_retailers:
+                allocation_ratio = 1.0
+            else:
+                overlap_count = len(set(profile_retailers).intersection(set(use_retailers)))
+                allocation_ratio = overlap_count / max(1, len(set(profile_retailers)))
+            if allocation_ratio > 0:
+                matching_team_capacity += int(round(int(profile.matching_capacity) * allocation_ratio))
+                translation_team_capacity += int(round(int(profile.translation_capacity) * allocation_ratio))
+        latest = latest_events()
+        resolved_ids = read_df("SELECT record_id FROM reviews WHERE decision IN ('LINK_EXISTING','SEND_TO_CREATION')")
+        resolved_set = set(resolved_ids.record_id.tolist()) if not resolved_ids.empty else set()
+        scoped_record_ids = set(filtered.record_id.tolist()) if not filtered.empty else set()
+        pending_matching = 0
+        if not latest.empty:
+            pending_matching = sum(1 for _, ev in latest.iterrows()
+                if ev.decision in {"HUMAN_REVIEW","PRODUCT_CREATION_CANDIDATE","HOLD"}
+                and ev.record_id not in resolved_set and ev.record_id in scoped_record_ids)
+        pending_translation_rows = read_df("""SELECT tr.review_id, rr.retailer FROM translation_reviews tr
+            JOIN raw_records rr ON rr.record_id=tr.record_id
+            WHERE tr.status='Pending' AND COALESCE(rr.product_group,'Dental Care')=?""", (selected_group,))
+        pending_translation = int(pending_translation_rows.retailer.fillna("Not specified").isin(use_retailers).sum()) if not pending_translation_rows.empty else 0
+        matching_days = capacity_days(pending_matching, matching_team_capacity)
+        translation_days = capacity_days(pending_translation, translation_team_capacity)
+        capacity_cards = []
+        if matching_team_capacity > 0: capacity_cards.append(("Matching", matching_team_capacity, pending_matching, matching_days))
+        if translation_team_capacity > 0: capacity_cards.append(("Translation", translation_team_capacity, pending_translation, translation_days))
+        if capacity_cards:
+            capacity_cols = st.columns(len(capacity_cards))
+            for col, (label, daily_capacity, workload, days_needed) in zip(capacity_cols, capacity_cards):
+                with col:
+                    st.metric(f"Team {label} Capacity", f"{daily_capacity:,} / day")
+                    if workload > 0:
+                        col.caption(f"{workload:,} pending · " + (f"about {days_needed} working days" if days_needed is not None else "capacity not entered"))
                     else:
-                        preview_df = pd.read_excel(io.BytesIO(file_bytes), dtype=str, keep_default_na=False, engine="openpyxl")
-                        source_type = "Excel"
-                    nonempty_df = preview_df[preview_df.apply(lambda row: any(str(v).strip() for v in row.values), axis=1)]
-                    st.caption(f"File preview · {len(nonempty_df)} non-empty rows · first 5 shown")
-                    st.dataframe(preview_df.head(5), use_container_width=True, hide_index=True)
-                    if len(nonempty_df) > 1000:
-                        st.error("This portfolio demo accepts up to 1,000 rows per batch.")
-                    elif len(nonempty_df) == 0:
-                        st.warning("The uploaded file has no non-empty data rows.")
-                    elif st.button("Create & Process Batch", type="primary", key="create_ingestion_batch"):
-                        default_retailer = custom_fallback.strip() if fallback_retailer == "Other retailer" else ("" if fallback_retailer == "Not specified" else fallback_retailer)
-                        payloads = [canonicalize_import_row(row, default_retailer, import_product_type) for row in nonempty_df.to_dict(orient="records")]
-                        batch_id = create_ingestion_batch(source_type, uploaded_file.name, default_retailer, payloads)
-                        result = process_ingestion_batch(batch_id)
-                        st.success(f"{batch_id}: {result['imported']} imported · {result['duplicates']} duplicates skipped · {result['failed']} failed. Translation and Matching will run automatically.")
-                        st.rerun()
-                except Exception as exc:
-                    st.error(f"Could not read this file: {exc}")
-        batches = read_df("SELECT * FROM ingestion_batches ORDER BY created_at DESC")
+                        col.caption("No pending workload in this filter.")
+        else:
+            st.info("No staff capacity has been entered for this Product Group and date. Add staff profiles above to calculate team workload estimates.")
+        st.caption("Capacity profiles are editable planning inputs for this prototype. They are not secure staff logins or attendance records.")
+    elif subview == "CSV / Excel Import":
+        st.caption("Manual offline import is retained. Rows are staged in batches and then enter the Translation and Matching pipeline.")
+        template_rows = [
+            {"retailer":"Taobao","product_group":"Dental Care","product_name":"飞利浦 Sonicare 充电式声波震动牙刷","brand":"飞利浦","model_number":"HX6511/50","colour":"白色","technology":"声波震动","rechargeable":"充电式","battery_type":"锂离子电池","cleaning_modes":"日常清洁;敏感模式","charging_interface":"USB-C","source_url":"https://example.com/source/HX6511-50"},
+            {"retailer":"Lazada","product_group":"Dental Care","product_name":"松下电动牙刷 EW-DC31 黑色","brand":"松下","model_number":"EW-DC31","colour":"黑色","technology":"声波震动","rechargeable":"充电式","battery_type":"锂电池","cleaning_modes":"日常清洁","charging_interface":"Type-C","source_url":"https://example.com/source/EW-DC31"},
+        ]
+        st.download_button("Download CSV template", data=pd.DataFrame(template_rows).to_csv(index=False).encode("utf-8-sig"), file_name="product_data_ingestion_template.csv", mime="text/csv")
+        uploaded_file = st.file_uploader("Choose a CSV or Excel file", type=["csv", "xlsx"], key="ingestion_file_upload")
+        c1, c2 = st.columns(2)
+        with c1:
+            fallback_retailer = st.selectbox("Default retailer", ["Not specified", "Taobao", "Tmall", "Lazada", "JD.com", "Pinduoduo", "Suning", "Other retailer"], key="ingestion_default_retailer")
+            custom_fallback = st.text_input("Custom retailer name", disabled=fallback_retailer != "Other retailer", key="ingestion_custom_retailer")
+        with c2:
+            import_product_group = st.selectbox("Product Group", ["Dental Care", "Beauty & Personal Care", "Home Appliances", "Consumer Electronics"], key="ingestion_product_group")
+            import_product_type = st.selectbox("Product Type", ["Electric Toothbrush", "Water Flosser", "Toothpaste", "Replacement Brush Head", "Accessory", "Promotional Gift", "Other"], key="ingestion_product_type")
+        if uploaded_file is not None:
+            try:
+                file_bytes = uploaded_file.getvalue()
+                if uploaded_file.name.lower().endswith(".csv"):
+                    try: preview_df = pd.read_csv(io.BytesIO(file_bytes), dtype=str, keep_default_na=False, encoding="utf-8-sig")
+                    except UnicodeDecodeError: preview_df = pd.read_csv(io.BytesIO(file_bytes), dtype=str, keep_default_na=False, encoding="gb18030")
+                    source_type = "CSV"
+                else:
+                    preview_df = pd.read_excel(io.BytesIO(file_bytes), dtype=str, keep_default_na=False, engine="openpyxl")
+                    source_type = "Excel"
+                nonempty_df = preview_df[preview_df.apply(lambda row: any(str(v).strip() for v in row.values), axis=1)]
+                st.metric("Rows detected", len(nonempty_df))
+                st.caption("Columns detected: " + " · ".join(str(x) for x in preview_df.columns.tolist()[:12]))
+                if len(nonempty_df) > 1000: st.error("This prototype accepts up to 1,000 rows per batch.")
+                elif len(nonempty_df) == 0: st.warning("The uploaded file has no non-empty data rows.")
+                elif st.button("Create & Process Batch", type="primary", key="create_ingestion_batch"):
+                    default_retailer = custom_fallback.strip() if fallback_retailer == "Other retailer" else ("" if fallback_retailer == "Not specified" else fallback_retailer)
+                    payloads = [canonicalize_import_row(row, default_retailer, import_product_type, import_product_group) for row in nonempty_df.to_dict(orient="records")]
+                    batch_id = create_ingestion_batch(source_type, uploaded_file.name, default_retailer, payloads)
+                    result = process_ingestion_batch(batch_id)
+                    st.success(f"{result['imported']} imported · {result['duplicates']} duplicates skipped · {result['failed']} failed.")
+                    st.rerun()
+            except Exception as exc:
+                st.error(f"Could not read this file: {exc}")
+        batches = read_df("SELECT * FROM ingestion_batches ORDER BY created_at DESC LIMIT 8")
         if not batches.empty:
-            st.markdown("**Batch history**")
-            view = batches[["batch_id","source_file","total_records","imported_records","duplicate_records","failed_records","status","created_at"]].rename(columns={"batch_id":"Batch ID","source_file":"Source File","total_records":"Total","imported_records":"Imported","duplicate_records":"Duplicates","failed_records":"Failed","status":"Status","created_at":"Created At"})
-            st.dataframe(view, use_container_width=True, hide_index=True)
-            selected_batch_id = st.selectbox("Inspect batch", batches.batch_id.tolist(), key="selected_ingestion_batch")
-            selected_batch = one("SELECT * FROM ingestion_batches WHERE batch_id=?", (selected_batch_id,))
-            counts = read_df("SELECT status,COUNT(*) AS n FROM ingestion_batch_items WHERE batch_id=? GROUP BY status", (selected_batch_id,))
-            count_map = dict(zip(counts.status, counts.n)) if not counts.empty else {}
-            metrics([("Rows", selected_batch["total_records"], "Rows in this batch."),("Imported", count_map.get("Imported",0), "Saved to Raw Staging."),("Duplicates", count_map.get("Skipped Duplicate",0), "Skipped by idempotency check."),("Failed", count_map.get("Failed",0), "Rows needing correction and retry.")])
-            f1, f2 = st.columns(2)
-            with f1:
-                if st.button("Retry Failed Records", disabled=count_map.get("Failed",0)==0, key=f"retry_{selected_batch_id}"):
-                    res = process_ingestion_batch(selected_batch_id, retry_failed=True)
-                    st.success(f"Retry finished: {res['imported']} imported, {res['duplicates']} duplicates, {res['failed']} still failed."); st.rerun()
-            with f2:
-                with st.expander("View row-level results"):
-                    item_df = read_df("SELECT row_number AS Row,record_id AS Record_ID,status AS Status,message AS Message FROM ingestion_batch_items WHERE batch_id=? ORDER BY row_number", (selected_batch_id,))
-                    st.dataframe(item_df, use_container_width=True, hide_index=True)
+            st.markdown("#### Recent import batches")
+            for _, batch in batches.iterrows():
+                with st.container(border=True):
+                    st.markdown(f"**{batch.source_file or 'Imported batch'}**")
+                    st.caption(f"{batch.created_at} · {batch.status}")
+                    metrics([item for item in [("Total", int(batch.total_records)), ("Imported", int(batch.imported_records)), ("Duplicates", int(batch.duplicate_records)), ("Failed", int(batch.failed_records))] if int(item[1]) > 0])
+                    if int(batch.failed_records) > 0 and st.button("Retry failed rows", key=f"retry_{batch.batch_id}"):
+                        result = process_ingestion_batch(batch.batch_id, retry_failed=True)
+                        st.success(f"Retry finished: {result['imported']} imported; {result['failed']} still failed."); st.rerun()
     elif subview == "Live Crawl":
-        st.caption("Capture one permitted public product page. This does not bypass login, CAPTCHA, anti-bot controls or rate limits.")
+        st.caption("Capture one permitted public product page. The crawler does not bypass login, CAPTCHA, anti-bot controls or rate limits.")
         with st.form("live_crawl"):
             retailer_col, custom_col = st.columns(2)
-            with retailer_col:
-                retailer = st.selectbox("Retailer", ["Taobao", "Lazada", "Other retailer"])
-            with custom_col:
-                custom_retailer = st.text_input("Retailer name", disabled=retailer != "Other retailer")
+            with retailer_col: retailer = st.selectbox("Retailer", ["Taobao", "Tmall", "Lazada", "JD.com", "Pinduoduo", "Suning", "Other retailer"])
+            with custom_col: custom_retailer = st.text_input("Retailer name", disabled=retailer != "Other retailer")
             url = st.text_input("Product detail URL", placeholder="https://...")
-            ptype = st.selectbox("Expected product type", ["Electric Toothbrush", "Replacement Brush Head", "Accessory", "Promotional Gift"])
+            product_group = st.selectbox("Product Group", ["Dental Care", "Beauty & Personal Care", "Home Appliances", "Consumer Electronics"])
+            ptype = st.selectbox("Product Type", ["Electric Toothbrush", "Water Flosser", "Toothpaste", "Replacement Brush Head", "Accessory", "Other"])
             allowed = st.checkbox("I reviewed the website's terms and have permission to collect this page.")
             run = st.form_submit_button("Crawl and save", type="primary")
         if run:
             try:
                 retailer_name = custom_retailer.strip() if retailer == "Other retailer" else retailer
                 result = live_crawl(url.strip(), retailer_name, allowed, ptype)
-                rid = save_raw(result)
+                rid = save_raw(result, product_group=product_group)
                 result["record_id"] = rid
                 result["images_downloaded"] = download_page_images(rid, result["image_urls"])
-                st.success(f"Captured {rid}. Dictionary Translation and Matching will run automatically."); st.rerun()
+                st.success(f"Captured and saved the source observation."); st.rerun()
             except Exception as exc: st.error(f"Crawl stopped: {exc}")
-    else:  # Incoming Records
-        metrics([("Incoming Records", len(raw), "Original observations retained before translation."),("Taobao", int((raw.retailer.map(norm)=="taobao").sum()) if not raw.empty else 0, "Taobao observations."),("Lazada", int((raw.retailer.map(norm)=="lazada").sum()) if not raw.empty else 0, "Lazada observations."),("Translation Pending", int((raw.translation_status!="Verified").sum()) if not raw.empty else 0, "Includes unknown terms requiring review.")])
-        if not raw.empty:
-            table = make_original_record_view(raw)
-            search = st.text_input("Search product / brand / model", key="intake_search")
-            if search:
-                mask = table.astype(str).apply(lambda col: col.str.contains(re.escape(search), case=False, na=False)).any(axis=1)
-                table = table[mask]
-            retailer_filter = st.multiselect("Retailer", sorted(x for x in raw.retailer.dropna().unique().tolist() if x), default=[])
-            if retailer_filter:
-                table = table[raw.set_index("record_id").loc[table["Record ID"], "retailer"].isin(retailer_filter).values]
-            link_table(table)
-            options = table["Record ID"].tolist()
-            if options:
-                selected = st.selectbox("Inspect record", options, format_func=lambda rid: f"{table.loc[table['Record ID']==rid, 'Product Name (Original)'].iloc[0]} · {rid}", key="intake_source_select")
+    else:
+        if raw.empty:
+            st.info("No incoming observations yet. Upload a CSV / Excel file or use Live Crawl.")
+        else:
+            retailer_options = sorted(x for x in raw.retailer.dropna().astype(str).unique().tolist() if x)
+            rfilter = st.multiselect("Retailer", retailer_options, default=retailer_options, key="incoming_retailer_filter")
+            gfilter = st.selectbox("Product Group", sorted(raw.product_group.dropna().unique().tolist()), key="incoming_group_filter")
+            scoped = raw[raw.product_group.eq(gfilter) & raw.retailer.isin(rfilter)]
+            st.caption(f"{len(scoped):,} source observations available for inspection and traceability.")
+            if not scoped.empty:
+                options = scoped.record_id.tolist()
+                selected = st.selectbox("Incoming source observation", options, format_func=lambda rid: f"{scoped.loc[scoped.record_id==rid, 'original_product_name'].iloc[0]} · {scoped.loc[scoped.record_id==rid, 'retailer'].iloc[0]}", key="incoming_record_inspect")
                 item = raw_dict(one("SELECT * FROM raw_records WHERE record_id=?", (selected,)))
-                with st.expander("Record details", expanded=False):
-                    left, right = st.columns(2)
-                    with left:
-                        st.markdown("**Original source fields**")
-                        st.json({"Product Name":item.get("original_product_name"),"Brand":item.get("original_brand"),"Model Number":item.get("original_model_number"),"Colour":item.get("original_colour"),"Features":{label:item.get("original_"+key) for key,label in FEATURE_FIELDS}})
-                    with right:
-                        st.markdown("**Source traceability**")
-                        st.write(f"Retailer: {item.get('retailer')}")
-                        st.write(f"Captured: {item.get('captured_at')}")
-                        if item.get("batch_id"): st.write(f"Batch ID: {item.get('batch_id')}")
-                        st.link_button("Open source", item.get("source_url") or "https://example.com", disabled=not bool(item.get("source_url")))
-        else: st.info("No incoming records yet. Upload a CSV / Excel file or use Live Crawl.")
+                with st.container(border=True):
+                    st.markdown(f"**{item.get('original_product_name') or 'Product name unavailable'}**")
+                    st.caption(f"{item.get('retailer')} · {item.get('product_group','Dental Care')} · Captured {item.get('captured_at','')}")
+                    c1,c2,c3 = st.columns(3)
+                    c1.metric("Brand", item.get("original_brand") or "Not captured")
+                    c2.metric("Model Number", item.get("original_model_number") or "Not captured")
+                    c3.metric("Colour", item.get("original_colour") or "Not captured")
+                    with st.expander("Source details"):
+                        st.write("Product features", {label:item.get("original_"+key) for key,label in FEATURE_FIELDS})
+                        if item.get("source_url"): st.link_button("Open retailer source", item["source_url"])
+                        st.caption("This view inspects an observation already captured or imported; it does not start a crawl.")
 
 # ================================= TRANSLATION ================================
 elif page == "Translation":
-    hero("PHASE 2", "Translation", "Python looks up exact approved Dictionary values. Unknown controlled terms stay in Human Translation Review.")
+    hero("PHASE 2", "Translation", "Use approved Dictionary mappings first. Only unknown or conflicting terms require human review.")
     raw = read_df("SELECT * FROM raw_records WHERE COALESCE(translation_status,'') NOT LIKE 'Archived%' ORDER BY captured_at DESC")
+    translation_groups = sorted(x for x in raw.product_group.dropna().astype(str).unique().tolist() if x) if not raw.empty else ["Dental Care"]
+    translation_group_options = ["All Product Groups"] + list(dict.fromkeys(translation_groups + ["Dental Care", "Beauty & Personal Care", "Home Appliances", "Consumer Electronics"]))
+    selected_translation_group = st.selectbox("Product Group", translation_group_options, index=translation_group_options.index("Dental Care") if "Dental Care" in translation_group_options else 0, key="translation_product_group_filter")
+    if selected_translation_group != "All Product Groups":
+        raw = raw[raw.product_group.fillna("Dental Care").eq(selected_translation_group)].copy()
     pending = read_df("SELECT * FROM translation_reviews WHERE status='Pending' ORDER BY created_at")
+    if not raw.empty:
+        pending = pending[pending.record_id.isin(set(raw.record_id.tolist()))].copy()
+    else:
+        pending = pending.iloc[0:0].copy()
     verified_n = int((raw.translation_status == "Verified").sum()) if not raw.empty else 0
     review_records = int(raw.translation_status.eq("Pending Human Review").sum()) if not raw.empty else 0
     subview = st.segmented_control("TRANSLATION", ["Translation Overview", "Human Translation Review"], default="Translation Overview", key="translation_view")
     if subview == "Translation Overview":
-        metrics([("Total Incoming",len(raw),"Records received from Data Intake."),("Verified",verified_n,"Automatically passed exact approved Dictionary checks."),("Records Waiting",review_records,"Records paused because of unknown controlled terms."),("Unmapped Terms",len(pending),"Distinct record/field terms waiting for a human decision.")])
-        st.markdown("**Translation rule**")
-        st.markdown("`Incoming Chinese term → Python exact Dictionary lookup → verified standard value`  ")
-        st.caption("Product Name remains traceable in its original form if no exact approved title mapping exists. Model Number is copied unchanged. Only populated controlled fields need approved mappings.")
-        d1, d2 = st.columns(2)
-        with d1:
-            st.markdown("**Brand Dictionary**")
-            brand_dict = read_df("SELECT source_term AS 'Original term',standard_value AS 'Approved Brand',version AS 'Version' FROM term_dictionary WHERE field_key='brand' AND status='Approved' ORDER BY source_term")
-            st.dataframe(brand_dict, use_container_width=True, hide_index=True, height=250)
-        with d2:
-            st.markdown("**Feature Dictionary**")
-            feature_dict = read_df("SELECT field_key AS 'Feature',source_term AS 'Original term',standard_value AS 'Standard value',version AS 'Version' FROM term_dictionary WHERE field_key!='brand' AND field_key!='product_name' AND status='Approved' ORDER BY field_key,source_term")
-            st.dataframe(feature_dict, use_container_width=True, hide_index=True, height=250)
-        with st.expander("View translated record outcomes"):
-            summary = raw[["record_id","original_brand","brand","original_model_number","model_number","original_colour","colour","translation_status","translation_notes"]].copy()
-            summary.columns = ["Record ID","Original Brand","Standard Brand","Original Model","Model (preserved)","Original Colour","Standard Colour","Status","Notes"]
-            st.dataframe(summary, use_container_width=True, hide_index=True)
+        metrics([item for item in [("Incoming Records",len(raw)),("Verified",verified_n),("Records On Hold",review_records),("Pending Dictionary Items",len(pending))] if int(item[1]) > 0])
+        run_col, info_col = st.columns([1,2])
+        with run_col:
+            if st.button("Run Translation", type="primary", use_container_width=True):
+                results = standardize_all_pending()
+                new_matches = run_auto_matching()
+                qc_summary = run_qc_validation()
+                st.success(f"Translation checked {len(results)} records. {len(new_matches)} new matching outcomes created and QC refreshed.")
+                st.rerun()
+        with info_col:
+            st.caption("Exact Dictionary lookup is automatic. Unknown terms remain in the review queue until an operator approves a mapping.")
+        issue_groups = {}
+        if not pending.empty:
+            for field_key, group in pending.groupby("field_key"):
+                issue_groups[field_key] = len(group)
+        issue_labels = {"brand":"Unknown Brand","colour":"Unknown Colour","technology":"Unknown Technology","rechargeable":"Unknown Rechargeable Value","battery_type":"Unknown Battery Type","cleaning_modes":"Unknown Cleaning Mode","charging_interface":"Unknown Charging Interface","movement_rate":"Unknown Movement Rate"}
+        st.markdown("#### Work requiring attention")
+        shown = False
+        cols = st.columns(3)
+        visible_issue_index = 0
+        for field_key, count in issue_groups.items():
+            if count <= 0: continue
+            shown = True
+            with cols[visible_issue_index % 3]:
+                st.markdown(f'<div class="issue-card"><div class="operation-card-title">{html_lib.escape(issue_labels.get(field_key, FIELD_LABELS.get(field_key, field_key)))}</div><div class="operation-card-value">{count}</div><div class="operation-card-note">Dictionary items need review</div></div>', unsafe_allow_html=True)
+            visible_issue_index += 1
+        if not shown: st.success("No Dictionary issues are currently waiting for review.")
+        with st.expander("Dictionary Reference", expanded=False):
+            brand_dict = read_df("SELECT source_term,standard_value FROM term_dictionary WHERE field_key='brand' AND status='Approved' ORDER BY source_term")
+            feature_dict = read_df("SELECT field_key,source_term,standard_value FROM term_dictionary WHERE field_key!='brand' AND field_key!='product_name' AND status='Approved' ORDER BY field_key,source_term")
+            st.markdown("**Brand mappings**")
+            if brand_dict.empty: st.caption("No approved Brand mappings yet.")
+            else:
+                for _, row in brand_dict.iterrows():
+                    st.markdown(f"- `{row.source_term}` → **{row.standard_value}**")
+            st.markdown("**Feature mappings**")
+            if feature_dict.empty: st.caption("No approved Feature mappings yet.")
+            else:
+                for _, row in feature_dict.iterrows():
+                    st.markdown(f"- `{FIELD_LABELS.get(row.field_key,row.field_key)}` · `{row.source_term}` → **{row.standard_value}**")
+        st.caption("Product Name is preserved as descriptive source text; Model Number is copied unchanged and is never translated.")
     else:
-        metrics([("Pending Review Items",len(pending),"Unknown terms that need approval."),("Affected Records",review_records,"Records held until all controlled values are approved.")])
         if pending.empty:
-            st.success("No translation terms are waiting for review. Newly approved mappings will be applied automatically to affected records.")
+            st.success("No translation review items are waiting. New approved mappings will be applied automatically.")
         else:
-            queue = pending[["review_id","field_key","source_term","record_id","reason"]].copy()
-            queue.columns = ["Review ID","Field","Original Term","Example Record","Why flagged"]
-            st.dataframe(queue, use_container_width=True, hide_index=True)
-            selected_review = st.selectbox("Select term to review", pending.review_id.tolist(), format_func=lambda rid: f"{pending.loc[pending.review_id==rid,'field_key'].iloc[0]} · {pending.loc[pending.review_id==rid,'source_term'].iloc[0]} · {rid}")
+            translation_queue_ids = pending.review_id.tolist()
+            translation_index = int(st.session_state.get("translation_queue_index", 0)) % len(translation_queue_ids)
+            prev_col, position_col, next_col = st.columns([1,3,1])
+            with prev_col:
+                if st.button("← Previous", disabled=len(translation_queue_ids) <= 1, key="translation_prev"):
+                    st.session_state["translation_queue_index"] = (translation_index - 1) % len(translation_queue_ids); st.rerun()
+            with position_col: st.caption(f"Task {translation_index + 1} of {len(translation_queue_ids)} · Oldest pending first")
+            with next_col:
+                if st.button("Next →", disabled=len(translation_queue_ids) <= 1, key="translation_next"):
+                    st.session_state["translation_queue_index"] = (translation_index + 1) % len(translation_queue_ids); st.rerun()
+            selected_review = translation_queue_ids[translation_index]
             item = one("SELECT * FROM translation_reviews WHERE review_id=?", (selected_review,))
-            record = one("SELECT * FROM raw_records WHERE record_id=?", (item["record_id"],))
+            record = one("SELECT * FROM raw_records WHERE record_id=?", (item["record_id"],)) if item else None
             with st.container(border=True):
-                st.markdown(f"**Field:** {FIELD_LABELS.get(item['field_key'],item['field_key'])}")
-                st.markdown(f"**Original term:** {item['source_term']}")
+                st.caption(f"{len(pending)} items waiting · {review_records} affected records")
+                st.markdown(f"### {FIELD_LABELS.get(item['field_key'],item['field_key'])}")
+                st.markdown(f"**Original value:** {item['source_term']}")
+                st.error(item.get("reason") or "No approved exact Dictionary mapping exists.")
                 if record:
-                    st.caption(f"Example product: {record.get('original_product_name','')} · Brand: {record.get('original_brand','')} · Model: {record.get('original_model_number','')}")
+                    st.markdown(f"**Affected product:** {record.get('original_product_name') or 'Product name unavailable'}")
+                    d1,d2,d3 = st.columns(3)
+                    d1.metric("Brand", record.get("original_brand") or "—")
+                    d2.metric("Model Number", record.get("original_model_number") or "—")
+                    d3.metric("Retailer", record.get("retailer") or "—")
+                    if record.get("source_url"): st.link_button("Open source context", record["source_url"])
+                similar = read_df("SELECT source_term,standard_value FROM term_dictionary WHERE field_key=? AND status='Approved'", (item["field_key"],))
+                if not similar.empty:
+                    st.markdown("**Approved Dictionary references for this field**")
+                    for _, ref_row in similar.head(8).iterrows():
+                        st.markdown(f"- `{ref_row.source_term}` → **{ref_row.standard_value}**")
                 with st.form("approve_dictionary_mapping"):
-                    standard_value = st.text_input("Approved English standard value", value=item.get("proposed_value", ""), placeholder="e.g. White / Sonicare / Lithium-ion")
-                    reviewer_name = st.text_input("Reviewer", value="Portfolio Reviewer")
-                    reviewer_notes = st.text_area("Approval rationale", placeholder="Why is this source term equivalent to this standard value?")
+                    standard_value = st.text_input("Approved English standard value", value=item.get("proposed_value", ""), placeholder="Enter the verified standard value")
+                    reviewer_name = st.text_input("Reviewer", value="Operations Staff")
+                    reviewer_notes = st.text_area("Why is this mapping correct?", placeholder="Record the source evidence or reference used.")
                     approve = st.form_submit_button("Approve & Add to Dictionary", type="primary")
                 if approve:
                     ok, msg = approve_translation_mapping(selected_review, standard_value, reviewer_notes, reviewer_name)
-                    if ok: st.success(msg + " Affected records will be rechecked and flow into Matching when verified."); st.rerun()
-                    else: st.error(msg)
+                    if ok:
+                        st.success(msg)
+                        st.session_state["translation_queue_index"] = 0
+                        st.rerun()
+                    else:
+                        st.error(msg)
 
-# ================================= MATCHING ===================================
-elif page == "Matching":
-    hero("PHASE 3", "Matching", "Verified translations enter this stage automatically. Exact identity rules are checked by Python before any record can pass.")
+# ================================= MDM & MATCHING =============================
+elif page == "MDM & Matching":
+    subview = st.segmented_control("MDM & MATCHING", ["MDM Catalogue", "Matching Overview", "Human Matching Review"], default="MDM Catalogue", key="matching_view")
     raw = read_df("SELECT * FROM raw_records WHERE COALESCE(translation_status,'') NOT LIKE 'Archived%' ORDER BY captured_at DESC")
-    masters = read_df("SELECT * FROM masters WHERE status IN ('Approved','Ready for Use','Ready for Use with Warnings') ORDER BY mdm_id")
+    masters = read_df("SELECT * FROM masters WHERE COALESCE(status,'') NOT LIKE 'Archived%' ORDER BY brand,model_number,colour")
+    matching_groups = sorted(set((raw.product_group.fillna("Dental Care").astype(str).tolist() if not raw.empty else []) + (masters.product_group.fillna("Dental Care").astype(str).tolist() if not masters.empty else [])))
+    matching_group_options = ["All Product Groups"] + list(dict.fromkeys(matching_groups + ["Dental Care", "Beauty & Personal Care", "Home Appliances", "Consumer Electronics"]))
+    selected_matching_group = st.selectbox("Product Group", matching_group_options, index=matching_group_options.index("Dental Care") if "Dental Care" in matching_group_options else 0, key="matching_product_group_filter")
+    if selected_matching_group != "All Product Groups":
+        raw = raw[raw.product_group.fillna("Dental Care").eq(selected_matching_group)].copy()
+        masters = masters[masters.product_group.fillna("Dental Care").eq(selected_matching_group)].copy()
+    scoped_record_ids = set(raw.record_id.tolist()) if not raw.empty else set()
     events = latest_events()
+    if not events.empty:
+        events = events[events.record_id.isin(scoped_record_ids)].copy()
+    active_masters = masters[masters.status.isin(["Approved","Ready for Use","Ready for Use with Warnings"])] if not masters.empty else masters
     auto_n = int(events.decision.eq("AUTO_MATCH").sum()) if not events.empty else 0
     human_n = int(events.decision.eq("HUMAN_REVIEW").sum()) if not events.empty else 0
     creation_n = int(events.decision.isin(["PRODUCT_CREATION_CANDIDATE","SEND_TO_CREATION"]).sum()) if not events.empty else 0
     verified_n = int(raw.translation_status.eq("Verified").sum()) if not raw.empty else 0
-    subview = st.segmented_control("MATCHING", ["Matching Overview", "Human Review"], default="Matching Overview", key="matching_view")
-    if subview == "Matching Overview":
-        metrics([("Ready for Matching",verified_n,"Translation-Verified records."),("Auto Matched",auto_n,"Unique exact Brand + Model + Colour matches."),("Human Review",human_n,"Missing, conflicting or ambiguous identities."),("Creation Candidates",creation_n,"Potential new products; human confirmation required.")])
-        st.markdown("**Matching engine selection**")
-        method = st.segmented_control("Choose matching approach", ["ML-based Matching", "LLM-based Matching"], default="ML-based Matching", key="matching_method_choice")
+    if subview == "MDM Catalogue":
+        hero("MASTER DATA", "MDM Catalogue", "The approved Master Product reference used by the Matching process.")
+        metrics([item for item in [("MDM Records",len(masters)),("Brands",masters.brand.nunique() if not masters.empty else 0),("Available Candidates",len(active_masters)),("Pending Approval",int((masters.status=="Pending Approval").sum()) if not masters.empty else 0)] if int(item[1]) > 0])
+        if not masters.empty:
+            f1,f2 = st.columns([1.4,1])
+            with f1: search = st.text_input("Search Product / Brand / Model", key="mdm_search")
+            with f2: brand_filter = st.multiselect("Brand", sorted(masters.brand.dropna().unique().tolist()), key="mdm_brand_filter")
+            filtered = masters.copy()
+            if search:
+                filtered = filtered[filtered[["product_name","brand","model_number","colour","mdm_id"]].astype(str).apply(lambda col: col.str.contains(re.escape(search),case=False,na=False)).any(axis=1)]
+            if brand_filter: filtered = filtered[filtered.brand.isin(brand_filter)]
+            if not filtered.empty:
+                selected_mdm = st.selectbox("Master Product", filtered.mdm_id.tolist(), format_func=lambda mid:f"{filtered.loc[filtered.mdm_id==mid,'product_name'].iloc[0]} · {mid}", key="mdm_product_card")
+                item = one("SELECT * FROM masters WHERE mdm_id=?", (selected_mdm,))
+                with st.container(border=True):
+                    st.markdown(f"### {item.get('product_name')}")
+                    st.caption(f"{item.get('product_group','Dental Care')} · {item.get('product_type')} · {item.get('status')}")
+                    c1,c2,c3 = st.columns(3)
+                    c1.metric("Brand",item.get("brand") or "—")
+                    c2.metric("Model Number",item.get("model_number") or "—")
+                    c3.metric("Colour",item.get("colour") or "—")
+                    with st.expander("Master attributes and provenance"):
+                        st.json(item)
+            else: st.info("No Master Product matches this search.")
+        else: st.info("The MDM Catalogue is empty. Approved products will appear here.")
+    elif subview == "Matching Overview":
+        hero("PHASE 3", "Matching Overview", "Compare Translation-Verified observations with the approved MDM Catalogue.")
+        metrics([item for item in [("Ready for Matching",verified_n),("Auto Matched",auto_n),("Human Review",human_n), ("Creation Candidates",creation_n)] if int(item[1]) > 0])
+        method = st.segmented_control("Matching method", ["ML-based Matching", "LLM-based Matching"], default="ML-based Matching", key="matching_method_choice")
         if method == "ML-based Matching":
-            st.info("ML interface · Planned model: Logistic Regression trained on reviewed Same / Different product pairs. A properly labelled training and test set is required before ML predictions can be enabled. Current decisions still use the strict Python baseline.")
+            st.info("Planned model: Logistic Regression using reviewed Same / Different product pairs. Current active engine: strict Python baseline.")
         else:
-            st.info("LLM interface · Planned model: a connected LLM endpoint with MDM candidate context and a constrained prompt. An API / model connection is required before LLM predictions can be enabled. Current decisions still use the strict Python baseline.")
-        st.caption("Python Validation (active): Brand, Model Number and Colour must all be present and exactly match one unique MDM record. Missing fields, conflicts or ambiguous candidates are never auto-approved.")
-        latest_view = events[events.decision.isin(["AUTO_MATCH","HUMAN_REVIEW","PRODUCT_CREATION_CANDIDATE","HUMAN_MATCH","SEND_TO_CREATION","HOLD"])].copy() if not events.empty else pd.DataFrame()
-        if not latest_view.empty:
-            display_rows=[]
-            for _, ev in latest_view.iterrows():
-                rr=one("SELECT * FROM raw_records WHERE record_id=?",(ev.record_id,)) or {}
-                display_rows.append({"Product Name":rr.get("product_name") or rr.get("original_product_name"),"Brand":rr.get("brand") or rr.get("original_brand"),"Model Number":rr.get("model_number") or rr.get("original_model_number"),"Colour":rr.get("colour") or rr.get("original_colour"),"Decision":ev.decision.replace("_"," "),"MDM ID":ev.mdm_id,"Retailer":rr.get("retailer"),"Record ID":ev.record_id})
-            with st.expander(f"View latest matching outcomes ({len(display_rows)})"):
-                st.dataframe(pd.DataFrame(display_rows), use_container_width=True, hide_index=True)
-        with st.expander("Strict Python identity validation"):
+            st.info("Planned model: connected LLM with MDM candidate context and constrained output. Current active engine: strict Python baseline.")
+        st.caption("Auto Match requires an exact Brand + Model Number + Colour match to one unique MDM record. Missing or conflicting identity fields go to Human Review.")
+        if st.button("Run Matching", type="primary"):
+            standardize_all_pending()
+            new_matches = run_auto_matching(product_group=selected_matching_group)
+            qc_summary = run_qc_validation()
+            st.success(f"Matching rechecked {verified_n} verified records in {selected_matching_group}, created {len(new_matches)} new outcomes and refreshed QC.")
+            st.rerun()
+        with st.expander("Strict Python validation rules"):
             st.markdown("- Brand must match exactly.\n- Model Number must match exactly, including every suffix and separator.\n- Colour must match exactly.\n- Exactly one MDM candidate must satisfy all three fields.\n- Optional feature gaps do not independently block identity matching.")
     else:
+        hero("PHASE 3", "Human Matching Review", "Review the next pending case. Candidate comparison and the human decision are kept together.")
         queue_events = events[events.decision.isin(["HUMAN_REVIEW","PRODUCT_CREATION_CANDIDATE","HOLD"])].copy() if not events.empty else pd.DataFrame()
-        decided = read_df("SELECT record_id,decision FROM reviews WHERE decision IN ('LINK_EXISTING','SEND_TO_CREATION') ORDER BY created_at DESC")
-        if not queue_events.empty and not decided.empty:
-            queue_events = queue_events[~queue_events.record_id.isin(set(decided.record_id.tolist()))]
-        if queue_events.empty:
-            st.success("No pending matching reviews. Auto-Matched records bypass this queue and go directly to QC.")
-            selected_rid = None
+        decided = read_df("SELECT record_id,decision FROM reviews WHERE decision IN ('LINK_EXISTING','SEND_TO_CREATION')")
+        resolved = set(decided.record_id.tolist()) if not decided.empty else set()
+        if not queue_events.empty: queue_events = queue_events[~queue_events.record_id.isin(resolved)]
+        queue_ids = queue_events.record_id.tolist() if not queue_events.empty else []
+        st.metric("Cases waiting for review", len(queue_ids))
+        if not queue_ids:
+            st.success("No matching cases are waiting. Auto-Matched records bypass this queue and proceed to QC.")
         else:
-            qrows=[]
-            for _, ev in queue_events.iterrows():
-                r=one("SELECT * FROM raw_records WHERE record_id=?",(ev.record_id,)) or {}
-                qrows.append({"Product Name":r.get("product_name") or r.get("original_product_name"),"Brand":r.get("brand") or r.get("original_brand"),"Model Number":r.get("model_number") or r.get("original_model_number"),"Colour":r.get("colour") or r.get("original_colour"),"Issue":ev.decision.replace("_"," "),"Retailer":r.get("retailer"),"Record ID":ev.record_id})
-            metrics([("Cases to Review",len(qrows),"Records remain here until a reviewer makes a decision.")])
-            st.dataframe(pd.DataFrame(qrows), use_container_width=True, hide_index=True)
-            options=queue_events.record_id.tolist()
-            selected_rid=st.selectbox("Select a record",options,format_func=lambda rid: f"{(one('SELECT original_product_name FROM raw_records WHERE record_id=?',(rid,)) or {}).get('original_product_name','')} · {rid}",key="manual_match_record")
-        if selected_rid:
-            incoming=raw_dict(one("SELECT * FROM raw_records WHERE record_id=?",(selected_rid,)))
-            latest_event=one("SELECT * FROM match_events WHERE record_id=? ORDER BY created_at DESC LIMIT 1",(selected_rid,))
-            evidence=json.loads(latest_event.get("evidence") or "{}") if latest_event else {}
+            queue_index = int(st.session_state.get("matching_queue_index", 0)) % len(queue_ids)
+            nav_prev, nav_label, nav_next = st.columns([1,3,1])
+            with nav_prev:
+                if st.button("← Previous", disabled=len(queue_ids)<=1):
+                    st.session_state["matching_queue_index"] = (queue_index - 1) % len(queue_ids); st.rerun()
+            with nav_label: st.caption(f"Case {queue_index+1} of {len(queue_ids)} · Oldest pending first")
+            with nav_next:
+                if st.button("Next →", disabled=len(queue_ids)<=1):
+                    st.session_state["matching_queue_index"] = (queue_index + 1) % len(queue_ids); st.rerun()
+            selected_rid = queue_ids[queue_index]
+            incoming = raw_dict(one("SELECT * FROM raw_records WHERE record_id=?", (selected_rid,)))
+            group_masters = active_masters[active_masters.product_group.fillna("Dental Care").eq(str(incoming.get("product_group") or "Dental Care"))].copy() if not active_masters.empty else active_masters
+            latest_event = one("SELECT * FROM match_events WHERE record_id=? ORDER BY created_at DESC LIMIT 1", (selected_rid,))
+            evidence = json.loads(latest_event.get("evidence") or "{}") if latest_event else {}
             with st.container(border=True):
-                st.markdown(f"**{incoming.get('product_name') or incoming.get('original_product_name') or 'Product name unavailable'}**")
-                st.caption(f"{incoming.get('retailer')} · {selected_rid} · Translation: {incoming.get('translation_status')}")
-                c1,c2,c3=st.columns(3)
+                st.markdown(f"### {incoming.get('original_product_name') or incoming.get('product_name') or 'Product name unavailable'}")
+                st.caption(f"{incoming.get('retailer')} · {incoming.get('product_group','Dental Care')} · Translation: {incoming.get('translation_status')}")
+                c1,c2,c3 = st.columns(3)
                 c1.metric("Brand",incoming.get("brand") or "Missing")
                 c2.metric("Model Number",incoming.get("model_number") or "Missing")
                 c3.metric("Colour",incoming.get("colour") or "Missing")
-                with st.expander("Original vs standardized source fields"):
-                    st.json({"Original": {"Brand":incoming.get("original_brand"),"Model":incoming.get("original_model_number"),"Colour":incoming.get("original_colour")},"Standardized": {"Brand":incoming.get("brand"),"Model":incoming.get("model_number"),"Colour":incoming.get("colour")}})
-            if evidence.get("candidates"):
-                st.markdown("**MDM candidate comparison**")
-                st.dataframe(pd.DataFrame(evidence["candidates"]),use_container_width=True,hide_index=True)
-            else:
-                st.warning("No candidate was found. Search the MDM Catalogue before confirming this as a new product.")
-            st.markdown("**Human decision**")
-            with st.form("manual_match_review"):
-                action=st.radio("Decision",["Link to an existing MDM product","Confirm no existing product — send to Product Creation","Hold / request more evidence"])
-                candidate_ids=masters.mdm_id.tolist()
-                chosen_mdm=st.selectbox("Select MDM product",[""]+candidate_ids,disabled=action!="Link to an existing MDM product")
-                issue=st.selectbox("Issue field",["Brand","Model Number","Colour","Multiple identity fields","Insufficient source information","Candidate ambiguity","Other"])
-                root_cause=st.text_input("Why did automatic matching need review?")
-                notes=st.text_area("Evidence and reviewer rationale *",placeholder="Explain why this decision is correct.")
-                save=st.form_submit_button("Save human decision",type="primary")
-            if save:
-                if not notes.strip():
-                    st.error("Reviewer rationale is required.")
-                elif action=="Link to an existing MDM product" and not chosen_mdm:
-                    st.error("Select an MDM product before linking.")
+                with st.expander("Original vs standardized source view", expanded=True):
+                    left,right = st.columns(2)
+                    with left:
+                        st.markdown("**Original source**")
+                        st.write({"Brand":incoming.get("original_brand"),"Model Number":incoming.get("original_model_number"),"Colour":incoming.get("original_colour")})
+                    with right:
+                        st.markdown("**Standardized values**")
+                        st.write({"Brand":incoming.get("brand"),"Model Number":incoming.get("model_number"),"Colour":incoming.get("colour")})
+                st.markdown("#### MDM candidate comparison & human decision")
+                candidates = evidence.get("candidates", [])
+                candidate_ids = [x.get("MDM ID") for x in candidates if x.get("MDM ID")]
+                if candidates:
+                    for cand in candidates[:6]:
+                        checks = f"Brand {cand.get('Brand Check')} · Model {cand.get('Model Check')} · Colour {cand.get('Colour Check')}"
+                        st.markdown(f'<div class="issue-card"><strong>{html_lib.escape(str(cand.get("Product Name","MDM candidate")))}</strong><div class="small-muted">{html_lib.escape(str(cand.get("MDM ID","")))} · {html_lib.escape(checks)}</div></div>', unsafe_allow_html=True)
                 else:
-                    decision={"Link to an existing MDM product":"LINK_EXISTING","Confirm no existing product — send to Product Creation":"SEND_TO_CREATION","Hold / request more evidence":"HOLD"}[action]
-                    # Python re-checks all three identity attributes after the human decision.
-                    if decision=="LINK_EXISTING":
-                        chosen=one("SELECT * FROM masters WHERE mdm_id=?",(chosen_mdm,))
-                        checks={k:(is_captured(incoming.get(k)) and is_captured(chosen.get(k)) and norm(incoming.get(k))==norm(chosen.get(k))) for k in ("brand","model_number","colour")}
-                        if not all(checks.values()):
-                            failed_fields=[k.replace("_"," ").title() for k,v in checks.items() if not v]
-                            st.error("Python validation failed: " + ", ".join(failed_fields) + " do not exactly match. The record remains in Human Review.")
-                        else:
-                            write("INSERT INTO reviews VALUES (?,?,?,?,?,?,?,?)",("REV-"+uuid.uuid4().hex[:10],selected_rid,decision,chosen_mdm,issue,root_cause,notes,now_utc()))
-                            write("INSERT INTO match_events VALUES (?,?,?,?,?,?)",("MATCH-"+uuid.uuid4().hex[:10],selected_rid,"HUMAN_MATCH",chosen_mdm,json.dumps({"reviewed_by_human":True,"python_validation":"PASS","identity_checks":checks,"reviewer_notes":notes}),now_utc()))
-                            write("INSERT INTO feedback VALUES (?,?,?,?,?,?,?)",("FDB-"+uuid.uuid4().hex[:10],selected_rid,issue,root_cause or "Human reviewer resolved a matching exception.","Review the extraction / dictionary / decision rule and test before release.",f"Add {selected_rid} to the regression set.",now_utc()))
-                            st.success("Human decision passed the independent Python identity check and has moved to QC."); st.rerun()
+                    st.warning("No matching candidate was found. Search the MDM Catalogue and verify search coverage before confirming a new product.")
+                with st.form("manual_match_review"):
+                    action = st.radio("Human decision", ["Link to an existing MDM product", "Confirm no existing product — send to Product Creation", "Hold / request more evidence"])
+                    available_ids = candidate_ids if candidate_ids else group_masters.mdm_id.tolist()
+                    chosen_mdm = st.selectbox("MDM candidate", [""] + list(dict.fromkeys(available_ids)), disabled=action != "Link to an existing MDM product")
+                    issue = st.selectbox("Issue field", ["Brand","Model Number","Colour","Multiple identity fields","Insufficient source information","Candidate ambiguity","Other"])
+                    root_cause = st.text_input("Why did automatic matching need review?")
+                    notes = st.text_area("Evidence and reviewer rationale *", placeholder="Explain the source evidence and why this decision is correct.")
+                    save = st.form_submit_button("Save human decision", type="primary")
+                if save:
+                    if not notes.strip(): st.error("Reviewer rationale is required.")
+                    elif action == "Link to an existing MDM product" and not chosen_mdm: st.error("Select an MDM product before linking.")
                     else:
-                        write("INSERT INTO reviews VALUES (?,?,?,?,?,?,?,?)",("REV-"+uuid.uuid4().hex[:10],selected_rid,decision,"",issue,root_cause,notes,now_utc()))
-                        event_decision="SEND_TO_CREATION" if decision=="SEND_TO_CREATION" else "HOLD"
-                        write("INSERT INTO match_events VALUES (?,?,?,?,?,?)",("MATCH-"+uuid.uuid4().hex[:10],selected_rid,event_decision,"",json.dumps({"reviewed_by_human":True,"reviewer_notes":notes,"python_validation":"N/A"}),now_utc()))
-                        if decision=="SEND_TO_CREATION": st.success("MDM absence confirmed by the reviewer. Record sent to Product Creation.")
-                        else: st.success("Record placed on hold for more evidence.")
-                        st.rerun()
+                        decision = {"Link to an existing MDM product":"LINK_EXISTING","Confirm no existing product — send to Product Creation":"SEND_TO_CREATION","Hold / request more evidence":"HOLD"}[action]
+                        if decision == "LINK_EXISTING":
+                            chosen = one("SELECT * FROM masters WHERE mdm_id=?", (chosen_mdm,))
+                            checks = {k:(is_captured(incoming.get(k)) and is_captured(chosen.get(k)) and norm(incoming.get(k))==norm(chosen.get(k))) for k in ("brand","model_number","colour")}
+                            if not all(checks.values()):
+                                failed_fields = [k.replace("_"," ").title() for k,v in checks.items() if not v]
+                                st.error("Python validation failed: " + ", ".join(failed_fields) + " do not exactly match. The case remains in Human Review.")
+                            else:
+                                write("INSERT INTO reviews VALUES (?,?,?,?,?,?,?,?)", ("REV-"+uuid.uuid4().hex[:10],selected_rid,decision,chosen_mdm,issue,root_cause,notes,now_utc()))
+                                write("INSERT INTO match_events VALUES (?,?,?,?,?,?)", ("MATCH-"+uuid.uuid4().hex[:10],selected_rid,"HUMAN_MATCH",chosen_mdm,json.dumps({"reviewed_by_human":True,"python_validation":"PASS","identity_checks":checks,"reviewer_notes":notes}),now_utc()))
+                                write("INSERT INTO feedback VALUES (?,?,?,?,?,?,?)", ("FDB-"+uuid.uuid4().hex[:10],selected_rid,issue,root_cause or "Human reviewer resolved a matching exception.","Review the extraction / dictionary / decision rule and test before release.",f"Add {selected_rid} to the regression set.",now_utc()))
+                                run_qc_validation()
+                                st.success("Human decision passed the independent Python identity check and was sent to QC."); st.rerun()
+                        else:
+                            write("INSERT INTO reviews VALUES (?,?,?,?,?,?,?,?)", ("REV-"+uuid.uuid4().hex[:10],selected_rid,decision,"",issue,root_cause,notes,now_utc()))
+                            event_decision = "SEND_TO_CREATION" if decision == "SEND_TO_CREATION" else "HOLD"
+                            write("INSERT INTO match_events VALUES (?,?,?,?,?,?)", ("MATCH-"+uuid.uuid4().hex[:10],selected_rid,event_decision,"",json.dumps({"reviewed_by_human":True,"reviewer_notes":notes,"python_validation":"N/A"}),now_utc()))
+                            st.success("Case status updated."); st.rerun()
 
-# ================================= MDM CATALOGUE ==============================
-elif page == "MDM Catalogue":
-    hero("MASTER DATA", "MDM Catalogue", "Browse the existing Master Product records used as the matching reference catalogue.")
-    masters = read_df("SELECT * FROM masters WHERE COALESCE(status,'') NOT LIKE 'Archived%' ORDER BY brand,model_number,colour")
-    metrics([("MDM Records",len(masters),"Master products currently in the catalogue."),("Brands",masters.brand.nunique() if not masters.empty else 0,"Distinct master brands."),("Approved / Ready",int(masters.status.isin(["Approved","Ready for Use","Ready for Use with Warnings"]).sum()) if not masters.empty else 0,"Products available as matching candidates."),("Pending Approval",int((masters.status=="Pending Approval").sum()) if not masters.empty else 0,"Draft products not yet approved.")])
-    if not masters.empty:
-        c1,c2=st.columns([1.2,1])
-        with c1: search=st.text_input("Search Product / Brand / Model",key="mdm_search")
-        with c2: brand_filter=st.multiselect("Brand",sorted(masters.brand.dropna().unique().tolist()),key="mdm_brand_filter")
-        filtered=masters.copy()
-        if search:
-            filtered=filtered[filtered[["product_name","brand","model_number","colour","mdm_id"]].astype(str).apply(lambda col:col.str.contains(re.escape(search),case=False,na=False)).any(axis=1)]
-        if brand_filter: filtered=filtered[filtered.brand.isin(brand_filter)]
-        view=filtered[["mdm_id","product_name","brand","model_number","colour","product_type","status"]].copy()
-        view.columns=["MDM ID","Product Name","Brand","Model Number","Colour","Product Type","Status"]
-        st.dataframe(view,use_container_width=True,hide_index=True)
-        if not filtered.empty:
-            selected_mdm=st.selectbox("Inspect Master Product",filtered.mdm_id.tolist(),format_func=lambda mid:f"{filtered.loc[filtered.mdm_id==mid,'product_name'].iloc[0]} · {mid}")
-            item=one("SELECT * FROM masters WHERE mdm_id=?",(selected_mdm,))
-            with st.expander("Master product details"):
-                st.json(item)
-    else: st.info("The MDM Catalogue is empty. Approved or existing master products will appear here.")
-
-# ============================== PRODUCT CREATION =============================
 elif page == "Product Creation":
     hero("PHASE 4", "Product Creation", "Create a new MDM Master only after Matching confirms no existing product is present.")
     masters = read_df("SELECT * FROM masters WHERE COALESCE(status,'') NOT LIKE 'Archived%'")
     pending = masters[masters.status == "Pending Approval"]
     approved = masters[masters.status.isin(["Approved", "Ready for Use", "Ready for Use with Warnings"]) ]
     creation_events=read_df("SELECT * FROM match_events WHERE decision IN ('PRODUCT_CREATION_CANDIDATE','SEND_TO_CREATION') ORDER BY created_at DESC")
-    metrics([("Approved Products",len(approved),"Existing approved MDM master records."),("Pending Approval",len(pending),"New product drafts awaiting approval."),("Creation Queue",len(creation_events),"Human-confirmed new product candidates."),("Required Identity Fields","3","Brand · Model Number · Colour.")])
+    metrics([item for item in [("Approved Products",len(approved),"Existing approved MDM master records."),("Pending Approval",len(pending),"New product drafts awaiting approval."),("Creation Queue",len(creation_events),"Human-confirmed new product candidates."),("Required Identity Fields","3","Brand · Model Number · Colour.")] if int(item[1]) > 0])
     raw = read_df("SELECT * FROM raw_records WHERE translation_status='Verified' ORDER BY captured_at DESC")
     choices = ["Manual entry"] + raw.record_id.tolist()
     selection = st.selectbox("Start from a Translation-Verified incoming record", choices, format_func=lambda v: "Manual entry" if v == "Manual entry" else f"{raw.loc[raw.record_id == v, 'product_name'].iloc[0] or v} · {v}")
@@ -1433,7 +1719,8 @@ elif page == "Product Creation":
                 model=st.text_input("Model Number *",value=src["model_number"] if src else "")
             with c2:
                 colour=st.text_input("Colour *",value=src["colour"] if src else "")
-                ptype=st.selectbox("Product Type",["Electric Toothbrush","Replacement Brush Head","Accessory","Promotional Gift"])
+                product_group=st.selectbox("Product Group",["Dental Care","Beauty & Personal Care","Home Appliances","Consumer Electronics"],index=["Dental Care","Beauty & Personal Care","Home Appliances","Consumer Electronics"].index(src.get("product_group","Dental Care")) if src and src.get("product_group","Dental Care") in ["Dental Care","Beauty & Personal Care","Home Appliances","Consumer Electronics"] else 0)
+                ptype=st.selectbox("Product Type",["Electric Toothbrush","Water Flosser","Toothpaste","Replacement Brush Head","Accessory","Other"])
                 source_url=st.text_input("Primary Source URL *",value=src["source_url"] if src else "")
             st.markdown("**Product features**")
             a,b,c=st.columns(3)
@@ -1457,149 +1744,184 @@ elif page == "Product Creation":
             elif src and not creation_route_ok: st.error("This record has not been routed to Product Creation by Matching.")
             else:
                 mid="MDM-"+uuid.uuid4().hex[:8].upper()
-                write("INSERT INTO masters VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(mid,pname.strip(),brand.strip(),model.strip(),colour.strip(),ptype,tech,rechargeable,battery,modes.strip() or "Not Disclosed",charging,rate.strip() or "Not Disclosed",source_url.strip(),evidence.strip(),"Pending Approval",now_utc(),""))
+                write("INSERT INTO masters (mdm_id,product_name,brand,model_number,colour,product_type,technology,rechargeable,battery_type,cleaning_modes,charging_interface,movement_rate,source_url,creation_notes,status,created_at,approved_at,product_group) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(mid,pname.strip(),brand.strip(),model.strip(),colour.strip(),ptype,tech,rechargeable,battery,modes.strip() or "Not Disclosed",charging,rate.strip() or "Not Disclosed",source_url.strip(),evidence.strip(),"Pending Approval",now_utc(),"",product_group))
                 write("INSERT INTO feedback VALUES (?,?,?,?,?,?,?)",("FDB-"+uuid.uuid4().hex[:10],selection if src else mid,"Product Creation","New MDM draft submitted for human approval.","Validate identity attributes, source evidence, standard values and possible duplicates before approval.","Run Product Data QC after approval.",now_utc()))
                 st.success(f"Draft created: {mid}. It is Pending Approval and not yet Ready for Use."); st.rerun()
     st.markdown("**Approval queue**")
     pending=read_df("SELECT * FROM masters WHERE status='Pending Approval' ORDER BY created_at DESC")
     if pending.empty: st.caption("No new MDM drafts are waiting for approval.")
     else:
-        st.dataframe(pending[["mdm_id","product_name","brand","model_number","colour","status","created_at"]],use_container_width=True,hide_index=True)
-        mid=st.selectbox("Select draft",pending.mdm_id.tolist())
-        confirm=st.checkbox("I have checked the identity fields and source evidence.")
-        if st.button("Approve into MDM",type="primary",disabled=not confirm):
-            write("UPDATE masters SET status='Approved',approved_at=? WHERE mdm_id=?",(now_utc(),mid)); st.success(f"{mid} approved. It will be included in post-matching QC."); st.rerun()
+        mid=st.selectbox("Product draft",pending.mdm_id.tolist(),format_func=lambda x:f"{pending.loc[pending.mdm_id==x,'product_name'].iloc[0]} · {x}")
+        draft=one("SELECT * FROM masters WHERE mdm_id=?",(mid,))
+        with st.container(border=True):
+            st.markdown(f"**{draft.get('product_name')}**")
+            st.caption(f"{draft.get('brand')} · {draft.get('model_number')} · {draft.get('colour')} · {draft.get('product_group','Dental Care')}")
+            confirm=st.checkbox("I have checked the identity fields and source evidence.",key=f"approve_confirm_{mid}")
+            if st.button("Approve into MDM",type="primary",disabled=not confirm,key=f"approve_mdm_{mid}"):
+                write("UPDATE masters SET status='Approved',approved_at=? WHERE mdm_id=?",(now_utc(),mid))
+                run_qc_validation()
+                st.success(f"{mid} approved and sent to QC."); st.rerun()
 
 # ============================== QC & INSIGHTS ================================
 elif page == "QC & Insights":
-    hero("PHASE 5", "QC & Insights", "A component-based quality view for MDM completeness, matching validation, duplicate checks and audit history.")
-    masters = read_df("SELECT * FROM masters WHERE COALESCE(status,'') NOT LIKE 'Archived%' ORDER BY mdm_id")
-    linked_events = read_df("SELECT * FROM match_events WHERE decision IN ('AUTO_MATCH','HUMAN_MATCH') ORDER BY created_at DESC")
-    pending_approvals=int((masters.status=="Pending Approval").sum()) if not masters.empty else 0
-    latest_qc=read_df("SELECT * FROM qc_subject_results ORDER BY created_at DESC")
-    metrics([("MDM Products",len(masters),"Current master catalogue size."),("Linked Observations",len(linked_events),"Auto or human-confirmed source links."),("Pending Approval",pending_approvals,"New product drafts not yet approved."),("QC Results",len(latest_qc),"Stored QC checks and outcomes.")])
-    # QC implementation is kept as three focused components.
-    tab_dashboard, tab_run, tab_audit = st.tabs(["Data Quality Dashboard", "Run QC", "Audit & Feedback"])
+    hero("PHASE 5", "QC & Insights", "A focused quality dashboard. Select an issue to inspect the affected Master Products and the reasons behind it.")
+    masters = read_df("SELECT * FROM masters WHERE COALESCE(status,'') NOT LIKE 'Archived%'")
+    linked_events = read_df("SELECT * FROM match_events WHERE decision IN ('AUTO_MATCH','HUMAN_MATCH')")
+    pending_approvals = int((masters.status=="Pending Approval").sum()) if not masters.empty else 0
+    latest_run = one("SELECT qc_id,created_at FROM qc_runs ORDER BY created_at DESC LIMIT 1")
+    qc_rows = read_df("SELECT * FROM qc_subject_results WHERE qc_id=? ORDER BY created_at DESC", (latest_run["qc_id"],)) if latest_run else pd.DataFrame()
+    tab_dashboard, tab_audit = st.tabs(["Data Quality Dashboard", "Audit & Feedback"])
     with tab_dashboard:
-        eligible = masters[masters.status.isin(["Approved", "Ready for Use", "Ready for Use with Warnings", "QC Failed"])].copy()
-        if eligible.empty:
-            st.info("No approved MDM records are ready for post-matching QC yet.")
+        if st.button("Run QC Now", type="primary"):
+            summary = run_qc_validation()
+            st.success(f"QC completed · {summary['masters_checked']} MDM products · {summary['links_checked']} matched links · {summary['failed']} failures.")
+            st.rerun()
+        if qc_rows.empty:
+            st.info("QC will run automatically after matching decisions and product approvals. Use Run QC Now to perform a fresh validation.")
         else:
-            issues=[]
-            for _, r in eligible.iterrows():
-                missing_identity=[lbl for key,lbl in [("brand","Brand"),("model_number","Model Number"),("colour","Colour")] if not is_captured(r.get(key))]
-                missing_features=[lbl for key,lbl in FEATURE_FIELDS if not is_captured(r.get(key))]
-                issues.append({"MDM ID":r.mdm_id,"Product":r.product_name,"Brand":r.brand,"Model Number":r.model_number,"Colour":r.colour,"Missing Identity Fields":", ".join(missing_identity) or "—","Missing Features":", ".join(missing_features) or "—","QC Status":r.status})
-            issue_df=pd.DataFrame(issues)
-            c1,c2=st.columns([1.4,1])
-            with c1:
-                st.markdown("**Identity / feature completeness by product**")
-                st.dataframe(issue_df,use_container_width=True,hide_index=True)
-            with c2:
-                st.markdown("**Overall status**")
-                status_counts=eligible.status.value_counts().rename("Products")
-                st.bar_chart(status_counts)
-            total_feature_slots=max(1,len(eligible)*len(FEATURE_FIELDS))
-            filled=sum(is_captured(r.get(key)) for _,r in eligible.iterrows() for key,_ in FEATURE_FIELDS)
-            st.metric("Optional feature completeness",f"{filled/total_feature_slots:.0%}",help="This measures populated optional feature fields; gaps are warnings, not identity failures.")
-    with tab_run:
-        st.markdown("**QC control components**")
-        qc_rules=pd.DataFrame([
-            ["QC-01","Match Result Validation","Incoming Brand + Model + Colour exactly agrees with the linked MDM ID","Fail on mismatch or missing identity field"],
-            ["QC-02","Mandatory Attribute Validation","Product Name, Brand, Model, Colour, Product Type and Source URL are populated","Fail when a mandatory field is blank"],
-            ["QC-03","Approved Value Standardization","Brand, Colour and populated controlled features use approved dictionary values","Flag non-standard values"],
-            ["QC-04","Duplicate Master Detection","No duplicate Brand + Model Number + Colour identity","Flag potential duplicate Masters"],
-            ["QC-05","Feature Completeness","Measure optional feature coverage","Warning for blank / Not Disclosed optional features"],
-            ["QC-06","Source & Audit Traceability","Source URL and matching / creation evidence are retained","Fail when required provenance is missing"],
-            ["QC-07","Product Relationship Integrity","Related accessory IDs exist and relationship types are valid","Check when relationships are configured"],
-        ],columns=["Rule","QC Component","Expected Condition","Exception Handling"])
-        st.dataframe(qc_rules,use_container_width=True,hide_index=True)
-        st.caption("These are portfolio-designed QC controls, not a claim that they are an exact out-of-the-box Oracle checklist.")
-        if st.button("Run Post-Matching QC",type="primary"):
-            qc_id="QC-"+uuid.uuid4().hex[:10].upper()
-            master_scope=read_df("SELECT * FROM masters WHERE status IN ('Approved','Ready for Use','Ready for Use with Warnings','QC Failed')")
-            master_results=[]
-            for _,r in master_scope.iterrows():
-                failures=[]; warnings=[]
-                for key,label in [("product_name","Product Name"),("brand","Brand"),("model_number","Model Number"),("colour","Colour"),("product_type","Product Type"),("source_url","Source URL")]:
-                    if not is_captured(r.get(key)): failures.append(f"{label} is missing")
-                duplicate=read_df("SELECT mdm_id FROM masters WHERE lower(trim(brand))=? AND lower(trim(model_number))=? AND lower(trim(colour))=? AND mdm_id<>?",(norm(r.brand),norm(r.model_number),norm(r.colour),r.mdm_id))
-                if not duplicate.empty: failures.append("Duplicate Brand + Model + Colour identity")
-                for key,label in FEATURE_FIELDS:
-                    if not is_captured(r.get(key)): warnings.append(f"Optional feature not disclosed: {label}")
-                status="Fail" if failures else ("Pass with Warnings" if warnings else "Pass")
-                master_results.append({"Subject Type":"MDM Master","Subject ID":r.mdm_id,"MDM ID":r.mdm_id,"Product":r.product_name,"Status":status,"Failures":"; ".join(failures),"Warnings":"; ".join(warnings)})
-                new_status="QC Failed" if failures else ("Ready for Use with Warnings" if warnings else "Ready for Use")
-                write("UPDATE masters SET status=? WHERE mdm_id=?",(new_status,r.mdm_id))
-                write("INSERT INTO qc_subject_results VALUES (?,?,?,?,?,?,?,?)",("QCR-"+uuid.uuid4().hex[:10],qc_id,"MDM Master",r.mdm_id,r.mdm_id,status,json.dumps({"failures":failures,"warnings":warnings},ensure_ascii=False),now_utc()))
-            link_results=[]
-            links=read_df("SELECT me.* FROM match_events me JOIN raw_records rr ON rr.record_id=me.record_id WHERE me.decision IN ('AUTO_MATCH','HUMAN_MATCH') AND COALESCE(rr.translation_status,'') NOT LIKE 'Archived%'")
-            for _,ev in links.iterrows():
-                src=one("SELECT * FROM raw_records WHERE record_id=?",(ev.record_id,)); master=one("SELECT * FROM masters WHERE mdm_id=?",(ev.mdm_id,)); failures=[]; warnings=[]
-                if not src or not master: failures.append("Incoming record or MDM Master could not be found")
-                else:
-                    for key,label in [("brand","Brand"),("model_number","Model Number"),("colour","Colour")]:
-                        if not is_captured(src.get(key)) or not is_captured(master.get(key)): failures.append(f"{label} missing")
-                        elif norm(src.get(key))!=norm(master.get(key)): failures.append(f"{label} mismatch")
-                    if src.get("translation_status")!="Verified": failures.append("Source record is not Translation Verified")
-                    if not is_captured(src.get("source_url")) or not is_captured(src.get("retailer") or src.get("source_name")): failures.append("Source provenance is incomplete")
-                status="Fail" if failures else "Pass"
-                link_results.append({"Subject Type":"Matched Source Link","Subject ID":ev.record_id,"MDM ID":ev.mdm_id,"Product":master.get("product_name") if master else "","Status":status,"Failures":"; ".join(failures),"Warnings":"; ".join(warnings)})
-                write("INSERT INTO qc_subject_results VALUES (?,?,?,?,?,?,?,?)",("QCR-"+uuid.uuid4().hex[:10],qc_id,"Matched Source Link",ev.record_id,ev.mdm_id,status,json.dumps({"failures":failures,"warnings":warnings},ensure_ascii=False),now_utc()))
-            result_df=pd.DataFrame(master_results+link_results)
-            write("INSERT INTO qc_runs VALUES (?,?,?)",(qc_id,result_df.to_json(orient="records"),now_utc()))
-            st.session_state["last_qc_id"]=qc_id; st.session_state["last_qc_results"]=result_df
-            st.success(f"QC completed: {len(master_results)} MDM products and {len(link_results)} matched source links checked.")
-        result_df=st.session_state.get("last_qc_results")
-        if result_df is not None:
-            c1,c2,c3=st.columns(3); c1.metric("Subjects Checked",len(result_df)); c2.metric("Pass / Warnings",int(result_df.Status.isin(["Pass","Pass with Warnings"]).sum())); c3.metric("Failed",int((result_df.Status=="Fail").sum()))
-            st.dataframe(result_df,use_container_width=True,hide_index=True)
-        else: st.caption("Run QC to create record-level validation results.")
+            parsed = []
+            for _, row in qc_rows.iterrows():
+                try: detail = json.loads(row.result_json or "{}")
+                except Exception: detail = {}
+                parsed.append({"subject_id":row.subject_id,"mdm_id":row.mdm_id,"status":row.status,"failures":detail.get("failures",[]),"warnings":detail.get("warnings",[])})
+            checked = len(parsed)
+            failed_count = sum(1 for x in parsed if x["status"]=="Fail")
+            warning_count = sum(1 for x in parsed if x["status"]=="Pass with Warnings")
+            passed_count = sum(1 for x in parsed if x["status"]=="Pass")
+            metrics([item for item in [("Subjects Checked",checked),("Pass",passed_count),("Warning",warning_count),("Fail",failed_count)] if int(item[1]) > 0])
+            field_specs = [
+                ("Brand", "Fail", ["Brand is missing", "Brand missing", "Brand mismatch"]),
+                ("Model Number", "Fail", ["Model Number is missing", "Model Number missing", "Model Number mismatch"]),
+                ("Colour", "Fail", ["Colour is missing", "Colour missing", "Colour mismatch"]),
+                ("Product Type", "Fail", ["Product Type is missing"]),
+                ("Source Traceability", "Fail", ["Source URL is missing", "Source provenance is incomplete"]),
+                ("Duplicate Detection", "Fail", ["Duplicate Brand + Model + Colour identity"]),
+            ]
+            feature_names = [label for _, label in FEATURE_FIELDS]
+            field_stats = []
+            master_parsed = [x for x in parsed if str(x.get("subject_id", "")).startswith("MDM-")]
+            total_masters_checked = len(master_parsed)
+            for label, issue_status, phrases in field_specs:
+                affected = [x for x in master_parsed if any(any(p.casefold() in str(msg).casefold() for p in phrases) for msg in x["failures"] + x["warnings"])]
+                failed = sum(1 for x in affected if any(any(p.casefold() in str(msg).casefold() for p in phrases) for msg in x["failures"]))
+                warned = max(0, len(affected) - failed)
+                passed = max(0, total_masters_checked - failed - warned)
+                if passed or failed or warned:
+                    field_stats.append((label, passed, failed, warned, affected))
+            for feature in feature_names:
+                phrases = [f"Optional feature not disclosed: {feature}"]
+                affected = [x for x in master_parsed if any(feature.casefold() in str(msg).casefold() for msg in x["warnings"])]
+                warned = len(affected)
+                passed = max(0, total_masters_checked - warned)
+                if passed or warned:
+                    field_stats.append((feature, passed, 0, warned, affected))
+            st.markdown("#### Quality by attribute")
+            if not field_stats:
+                st.success("No QC results are available for the selected checks yet.")
+            else:
+                card_cols = st.columns(3)
+                for i, (label, passed, failed, warned, affected) in enumerate(field_stats):
+                    with card_cols[i % 3]:
+                        bits = []
+                        if passed: bits.append(f'<span style="color:#138A78;font-weight:750">{passed:,} Pass</span>')
+                        if failed: bits.append(f'<span style="color:#C84B52;font-weight:750">{failed:,} Fail</span>')
+                        if warned: bits.append(f'<span style="color:#B98232;font-weight:750">{warned:,} Warning</span>')
+                        st.markdown(f'<div class="issue-card"><div class="operation-card-title">{html_lib.escape(label)}</div><div class="operation-card-note">{" · ".join(bits)}</div><div class="operation-card-note">{total_masters_checked:,} MDM products checked</div></div>', unsafe_allow_html=True)
+                        if failed or warned:
+                            if st.button(f"Inspect {label}", key=f"qc_focus_{label}", use_container_width=True): st.session_state["qc_focus_field"] = label
+            issue_cards = [(x[0], x[4], "Fail" if x[2] else "Warning") for x in field_stats if x[2] or x[3]]
+            focus = st.session_state.get("qc_focus_field")
+            if focus:
+                selected_issue = next((x for x in issue_cards if x[0]==focus),None)
+                if selected_issue:
+                    st.markdown(f"#### {focus} · affected items")
+                    for issue in selected_issue[1][:30]:
+                        with st.container(border=True):
+                            st.markdown(f"**{issue.get('mdm_id') or issue.get('subject_id')}**")
+                            if issue.get("failures"): st.error(" · ".join(issue["failures"]))
+                            if issue.get("warnings"): st.warning(" · ".join(issue["warnings"]))
+                if st.button("Clear issue focus",key="qc_clear_focus"): st.session_state.pop("qc_focus_field",None); st.rerun()
+            st.caption(f"Last QC run: {latest_run.get('created_at','')} · QC uses deterministic Python checks; warnings are not the same as human approval.")
     with tab_audit:
-        audit=pd.DataFrame([
-            ["AUD-001","RAW-DEMO-004","Fail","Model Number","Suffix removed during normalization","Over-aggressive suffix normalization"],
-            ["AUD-002","RAW-DEMO-009","Fail","Colour","Image treated as confirmed colour evidence","Image evidence given too much weight"],
-            ["AUD-003","RAW-DEMO-015","Pass","","Identity fields verified","No issue"],
-            ["AUD-004","RAW-DEMO-023","Pass","","Identity fields verified","No issue"],
-        ],columns=["Audit ID","Incoming Record","Result","Incorrect Field","Finding","Root Cause"])
-        metrics([("Illustrative Audit Sample",len(audit),"Synthetic test cases, not measured AI accuracy."),("Pass",int((audit.Result=="Pass").sum()),"Passed sample checks."),("Fail",int((audit.Result=="Fail").sum()),"Known sample errors to investigate.")])
-        st.dataframe(audit,use_container_width=True,hide_index=True)
-        failed=audit[audit.Result=="Fail"]
-        selected_audit=st.selectbox("Investigate sample error",failed["Audit ID"].tolist())
-        item=failed[failed["Audit ID"]==selected_audit].iloc[0]
-        suggested="Preserve the complete Model Number including suffixes; never remove suffixes without approved policy." if item["Incorrect Field"]=="Model Number" else "Treat image colour only as supporting evidence; require explicit source-stated colour evidence."
-        with st.form("audit_feedback"):
-            cause=st.text_area("Confirmed root cause",value=item["Root Cause"])
-            action=st.text_area("Proposed rule / prompt improvement",value=suggested)
-            regression=st.text_area("Regression test to add",value="Add this scenario and a related edge case to the matching regression set.")
-            save_audit=st.form_submit_button("Save audit finding")
-        if save_audit and cause.strip() and action.strip() and regression.strip():
-            write("INSERT INTO feedback VALUES (?,?,?,?,?,?,?)",("FDB-"+uuid.uuid4().hex[:10],item["Incoming Record"],item["Incorrect Field"],cause.strip(),action.strip(),regression.strip(),now_utc()))
-            st.success("Audit finding saved to the controlled improvement backlog.")
-        improvements=read_df("SELECT related_id,issue_field,root_cause,corrective_action,regression_test,created_at FROM feedback ORDER BY created_at DESC")
-        if not improvements.empty:
-            with st.expander(f"Improvement backlog ({len(improvements)} items)"):
-                st.dataframe(improvements,use_container_width=True,hide_index=True)
+        feedback_rows = read_df("SELECT * FROM feedback ORDER BY created_at DESC")
+        st.markdown("#### Record an audit finding")
+        with st.form("audit_feedback_v17"):
+            related_options = masters.mdm_id.tolist() if not masters.empty else ["General process issue"]
+            related_id = st.selectbox("Related MDM / process reference", related_options)
+            issue_field = st.selectbox("Issue area", ["Brand","Model Number","Colour","Product Type","Feature Completeness","Source Traceability","Matching Logic","Translation Dictionary","Other"])
+            root_cause = st.text_area("Root cause")
+            corrective_action = st.text_area("Proposed corrective action")
+            regression_test = st.text_area("Regression test / follow-up")
+            save_feedback = st.form_submit_button("Save audit finding", type="primary")
+        if save_feedback:
+            if not root_cause.strip() or not corrective_action.strip() or not regression_test.strip():
+                st.error("Complete the root cause, corrective action and regression test.")
+            else:
+                audit_id = "AUD-"+uuid.uuid4().hex[:8].upper()
+                write("INSERT INTO feedback VALUES (?,?,?,?,?,?,?)", (audit_id,related_id,issue_field,root_cause.strip(),corrective_action.strip(),regression_test.strip(),now_utc()))
+                st.success(f"Audit finding {audit_id} saved."); st.rerun()
+        if feedback_rows.empty:
+            st.caption("No audit feedback has been recorded yet.")
+        else:
+            st.markdown(f"#### Recent audit history · {len(feedback_rows)} items")
+            for _, item in feedback_rows.iterrows():
+                with st.expander(f"{item.feedback_id} · {item.issue_field} · {item.related_id}"):
+                    st.markdown(f"**Root cause**\n\n{item.root_cause}")
+                    st.markdown(f"**Corrective action**\n\n{item.corrective_action}")
+                    st.markdown(f"**Regression test**\n\n{item.regression_test}")
+                    st.caption(item.created_at)
 
 # ============================== READY FOR USE ================================
 elif page == "Ready for Use":
-    hero("PHASE 6", "Ready for Use", "The final output layer: Master Products that passed mandatory QC checks.")
+    hero("PHASE 6", "Ready for Use", "A summary of quality-checked Master Data and the remaining warning areas.")
     ready=read_df("SELECT * FROM masters WHERE status IN ('Ready for Use','Ready for Use with Warnings') ORDER BY brand,model_number")
     failed=read_df("SELECT * FROM masters WHERE status='QC Failed' ORDER BY brand,model_number")
-    metrics([("Ready for Use",len(ready),"No blocking quality failures."),("Ready with Warnings",int((ready.status=="Ready for Use with Warnings").sum()) if not ready.empty else 0,"Optional feature gaps accepted as warnings."),("QC Failed",len(failed),"Must be corrected and checked again.")])
-    if ready.empty: st.info("No MDM records have passed QC yet. Run QC after matching / product approval.")
+    warning_ready = ready[ready.status.eq("Ready for Use with Warnings")] if not ready.empty else ready
+    metrics([item for item in [("Ready for Use",len(ready)),("Ready with Warnings",len(warning_ready)),("QC Failed",len(failed))] if int(item[1]) > 0])
+    latest_run = one("SELECT qc_id,created_at FROM qc_runs ORDER BY created_at DESC LIMIT 1")
+    qc_rows = read_df("SELECT * FROM qc_subject_results WHERE qc_id=?",(latest_run["qc_id"],)) if latest_run else pd.DataFrame()
+    warning_summary = {}
+    if not qc_rows.empty:
+        for _, row in qc_rows.iterrows():
+            try: detail=json.loads(row.result_json or "{}")
+            except Exception: detail={}
+            for message in detail.get("warnings",[]):
+                label = str(message).replace("Optional feature not disclosed: ","")
+                warning_summary[label]=warning_summary.get(label,0)+1
+    st.markdown("#### Warning concentration")
+    if warning_summary:
+        cols=st.columns(min(3,len(warning_summary)))
+        for i,(label,count) in enumerate(sorted(warning_summary.items(),key=lambda x:x[1],reverse=True)):
+            with cols[i%len(cols)]:
+                st.markdown(f'<div class="issue-card"><div class="operation-card-title">{html_lib.escape(label)}</div><div class="operation-card-value" style="color:#B98232">{count}</div><div class="operation-card-note">Products with this warning</div></div>',unsafe_allow_html=True)
+                if st.button(f"Inspect {label}",key=f"ready_warning_{label}"):
+                    st.session_state["ready_focus_field"]=label
     else:
-        view=ready[["mdm_id","product_name","brand","model_number","colour","product_type","status"]].copy()
-        view.columns=["MDM ID","Product Name","Brand","Model Number","Colour","Product Type","Readiness"]
-        st.dataframe(view,use_container_width=True,hide_index=True)
-        st.download_button("Export Ready-for-Use Master Data (CSV)",data=ready.to_csv(index=False).encode("utf-8-sig"),file_name="ready_for_use_mdm_products.csv",mime="text/csv")
+        st.success("No current optional-feature warnings are recorded.")
+    focus = st.session_state.get("ready_focus_field")
+    if focus and not qc_rows.empty:
+        st.markdown(f"#### Products affected by {focus}")
+        for _, row in qc_rows.iterrows():
+            try: detail=json.loads(row.result_json or "{}")
+            except Exception: detail={}
+            msgs=detail.get("warnings",[])
+            if any(focus.casefold() in str(x).casefold() for x in msgs):
+                with st.container(border=True):
+                    st.markdown(f"**{row.mdm_id}**")
+                    st.caption(row.subject_id)
+                    st.warning(" · ".join(msgs))
+    if not ready.empty:
+        with st.expander(f"Ready product summary · {len(ready)} products"):
+            for _, product in ready.head(20).iterrows():
+                st.markdown(f"- **{product.product_name}** · {product.brand} · {product.model_number} · {product.colour} · {product.status}")
     if not failed.empty:
-        with st.expander(f"QC Failed records ({len(failed)})"):
-            st.dataframe(failed[["mdm_id","product_name","brand","model_number","colour","status"]],use_container_width=True,hide_index=True)
-    st.info("This represents the quality-checked product data output layer. A future production implementation could connect it to Power BI, APIs and downstream business applications.")
+        with st.expander(f"QC Failed items · {len(failed)} products"):
+            for _, product in failed.head(20).iterrows():
+                st.markdown(f"- **{product.product_name}** · {product.brand} · {product.model_number} · {product.colour}")
+    st.caption("Only non-zero warning categories are displayed. No spreadsheet-style record table is used.")
 
 st.divider()
-st.caption(f"Portfolio prototype · v{APP_VERSION} · SQLite demo data · 112 bundled synthetic incoming observations on a fresh workspace · Not a production MDM or a live retailer dataset.")
+st.caption(f"Portfolio prototype · v{APP_VERSION} · Local SQLite workspace · Not a production MDM deployment.")
 
 def jsonld_products(obj):
     if isinstance(obj, list):
@@ -1732,7 +2054,7 @@ def download_page_images(record_id, image_urls, max_images=6, max_bytes=6 * 1024
 
 
 
-def save_raw(data):
+def save_raw(data, product_group="Dental Care"):
     rid = "RAW-LIVE-" + uuid.uuid4().hex[:8].upper()
     original_values = {
         "original_product_name": data.get("product_name", ""), "original_brand": data.get("brand", ""),
@@ -1743,8 +2065,8 @@ def save_raw(data):
         "original_cleaning_modes": data.get("cleaning_modes", ""), "original_charging_interface": data.get("charging_interface", ""),
         "original_movement_rate": data.get("movement_rate", ""),
     }
-    cols = ["record_id","source_name","source_url","captured_at","product_name","brand","model_number","mpn","sku","gtin","colour","description","image_urls","product_type","crawl_status","is_demo","technology","rechargeable","battery_type","cleaning_modes","charging_interface","movement_rate","retailer"] + list(original_values.keys()) + ["translation_status"]
-    vals = [rid, data.get("source_name", ""), data["source_url"], data.get("captured_at", now_utc()), "", "", original_values["original_model_number"], "", "", "", "", "", json.dumps(data.get("image_urls", [])), data.get("product_type", "Electric Toothbrush"), data.get("crawl_status", "Live Crawl"), 0, "", "", "", "", "", "", data.get("source_name", "")]
+    cols = ["record_id","source_name","source_url","captured_at","product_name","brand","model_number","mpn","sku","gtin","colour","description","image_urls","product_type","crawl_status","is_demo","technology","rechargeable","battery_type","cleaning_modes","charging_interface","movement_rate","retailer","product_group"] + list(original_values.keys()) + ["translation_status"]
+    vals = [rid, data.get("source_name", ""), data["source_url"], data.get("captured_at", now_utc()), "", "", original_values["original_model_number"], "", "", "", "", "", json.dumps(data.get("image_urls", [])), data.get("product_type", "Electric Toothbrush"), data.get("crawl_status", "Live Crawl"), 0, "", "", "", "", "", "", data.get("source_name", ""), product_group]
     vals += list(original_values.values()) + ["Pending Translation"]
     write(f"INSERT INTO raw_records ({','.join(cols)}) VALUES ({','.join(['?']*len(cols))})", tuple(vals))
     return rid
