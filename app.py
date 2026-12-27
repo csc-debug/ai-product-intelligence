@@ -24,9 +24,9 @@ APP_DIR = Path(__file__).resolve().parent
 DATA_DIR = APP_DIR / "data"
 DB_PATH = DATA_DIR / "portfolio_demo.db"
 BACKUP_DIR = DATA_DIR / "backups"
-USER_AGENT = "AIProductIntelligencePlatform/1.7"
-APP_VERSION = "1.7"
-SCHEMA_VERSION = 6
+USER_AGENT = "AIProductIntelligencePlatform/1.8"
+APP_VERSION = "1.8"
+SCHEMA_VERSION = 7
 DICTIONARY_VERSION = "DICT-1.1"
 
 st.set_page_config(page_title="AI Product Intelligence Platform", page_icon="🪥", layout="wide", initial_sidebar_state="expanded")
@@ -108,7 +108,28 @@ div[data-testid="stMetric"] {background:#F8FAFC;border:1px solid #E7ECF2;padding
 .progress-track {height:9px;background:#E9EEF3;border-radius:99px;overflow:hidden;}
 .progress-fill {height:9px;background:linear-gradient(90deg,#52B8AE,#249A91);border-radius:99px;}
 .issue-card {border:1px solid #E5EAF0;border-radius:15px;padding:.8rem .95rem;background:#FBFCFE;margin-bottom:.4rem;}
+
 .small-muted {font-size:.76rem;color:#718096;}
+/* v1.8: restrained operations-software visual language; reduce the generic AI/gradient look. */
+body, [data-testid="stAppViewContainer"] {background:#FFFFFF; color:#243447;}
+.block-container {padding-top:1.1rem !important;}
+.hero, .overview-banner {background:#F7F9FB !important; color:#1F3448 !important; border:1px solid #E4EAF0 !important; border-left:3px solid #4D8D91 !important; border-radius:12px !important; box-shadow:none !important; padding:.82rem 1rem !important; margin:.35rem 0 1rem 0 !important;}
+.hero .eyebrow, .overview-banner .eyebrow {color:#66818C !important; opacity:1 !important; letter-spacing:.09em !important; font-size:.64rem !important;}
+.hero h1, .overview-banner h1 {color:#20364B !important; font-size:1.42rem !important; line-height:1.16 !important; margin:.18rem 0 .28rem !important; letter-spacing:-.02em !important;}
+.hero p, .overview-banner .banner-subtitle {color:#657688 !important; font-size:.84rem !important;}
+.soft-card,.operation-card,.issue-card,.data-panel {border-radius:10px !important; box-shadow:none !important;}
+.operation-card {padding:.72rem .85rem !important; min-height:82px !important;}
+.operation-card-value {font-size:1.32rem !important;}
+[data-testid="stMetric"] {background:#FFFFFF !important; border:1px solid #E4EAF0 !important; border-radius:10px !important; box-shadow:none !important;}
+.stButton>button,.stFormSubmitButton>button,[data-testid="stDownloadButton"] button {border-radius:8px !important; font-weight:600; box-shadow:none !important;}
+[data-testid="stSidebar"] {background:#F8FAFB !important; border-right:1px solid #E5EAF0 !important;}
+[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) {background:#EAF1F2 !important; border-color:#D5E2E3 !important; color:#315F64 !important;}
+.reference-row {display:flex;align-items:flex-start;justify-content:space-between;gap:.8rem;padding:.35rem 0;border-bottom:1px solid #EDF1F4;font-size:.82rem;}
+.reference-key {font-weight:650;color:#34495E;min-width:110px;}
+.reference-aliases {color:#657688;text-align:right;}
+.draft-status {font-size:.76rem;color:#587D72;background:#EFF7F3;border:1px solid #DDEDE4;border-radius:7px;padding:.35rem .55rem;display:inline-block;}
+.pool-card {border:1px solid #E3E9EF;border-radius:10px;padding:.7rem .85rem;background:#FFFFFF;margin:.35rem 0;}
+@media (max-width:720px) {.hero h1,.overview-banner h1 {font-size:1.25rem !important;}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -461,6 +482,23 @@ def init_db():
         product_group TEXT NOT NULL, retailer_key TEXT NOT NULL, planned_volume INTEGER NOT NULL DEFAULT 0,
         collection_due_date TEXT NOT NULL DEFAULT '', ingestion_capacity_daily INTEGER NOT NULL DEFAULT 100,
         updated_at TEXT NOT NULL, PRIMARY KEY(product_group,retailer_key))""")
+    # v1.8: durable autosaved work-in-progress and a hand-off pool between operations stages.
+    cur.execute("""CREATE TABLE IF NOT EXISTS matching_review_drafts (
+        record_id TEXT PRIMARY KEY, draft_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL)""")
+    cur.execute("""CREATE TABLE IF NOT EXISTS product_creation_drafts (
+        record_id TEXT PRIMARY KEY, draft_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL)""")
+    cur.execute("""CREATE TABLE IF NOT EXISTS decision_pool (
+        record_id TEXT PRIMARY KEY, decision TEXT NOT NULL, mdm_id TEXT DEFAULT '',
+        payload_json TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
+    # Preserve pre-v1.8 human decisions as hand-offs in the new Operations Pool.
+    for legacy_review in cur.execute("SELECT record_id,decision,mdm_id,issue_field,root_cause,notes,created_at FROM reviews WHERE decision='SEND_TO_CREATION'").fetchall():
+        payload = {"issue_field": legacy_review["issue_field"], "review_reason": legacy_review["root_cause"],
+                   "reviewer_comment": legacy_review["notes"], "reviewed_by": "Operations Staff"}
+        cur.execute("INSERT OR IGNORE INTO decision_pool(record_id,decision,mdm_id,payload_json,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?)",
+                    (legacy_review["record_id"], "SEND_TO_CREATION", legacy_review["mdm_id"] or "",
+                     json.dumps(payload, ensure_ascii=False), "Pending Product Creation",
+                     legacy_review["created_at"] or now_utc(), now_utc()))
 
     # Backfill source fingerprints for existing records so re-uploading an old source row is idempotent.
     existing_raw = cur.execute("SELECT * FROM raw_records").fetchall()
@@ -576,6 +614,58 @@ def write(sql, params=()):
 
 def one(sql, params=()):
     conn = db(); row = conn.execute(sql, params).fetchone(); conn.close(); return dict(row) if row else None
+
+
+def load_json_draft(table_name, record_id):
+    """Load an autosaved UI draft from one of the two fixed draft tables."""
+    if table_name not in {"matching_review_drafts", "product_creation_drafts"}:
+        raise ValueError("Unsupported draft table")
+    row = one(f"SELECT draft_json FROM {table_name} WHERE record_id=?", (record_id,))
+    try:
+        return json.loads(row["draft_json"] or "{}") if row else {}
+    except (TypeError, json.JSONDecodeError):
+        return {}
+
+
+def save_json_draft(table_name, record_id, payload):
+    """Persist in-progress form values so page navigation and reruns cannot discard them."""
+    if table_name not in {"matching_review_drafts", "product_creation_drafts"}:
+        raise ValueError("Unsupported draft table")
+    write(f"INSERT INTO {table_name}(record_id,draft_json,updated_at) VALUES (?,?,?) "
+          f"ON CONFLICT(record_id) DO UPDATE SET draft_json=excluded.draft_json,updated_at=excluded.updated_at",
+          (record_id, json.dumps(payload, ensure_ascii=False), now_utc()))
+
+
+def remember_segmented_value(widget_key):
+    st.session_state[f"_saved_{widget_key}"] = st.session_state.get(widget_key)
+
+
+def persistent_segmented_control(label, options, key, default, **kwargs):
+    """Keep a page's last subview even when its Streamlit widget is temporarily unrendered."""
+    saved = st.session_state.get(f"_saved_{key}", default)
+    if saved not in options:
+        saved = default
+    if key not in st.session_state:
+        st.session_state[key] = saved
+    return st.segmented_control(label, options, key=key,
+                                on_change=remember_segmented_value, args=(key,), **kwargs)
+
+
+def save_matching_draft_from_widgets(record_id, prefix):
+    payload = {
+        "action": st.session_state.get(prefix + "_action", "Hold / request more evidence"),
+        "chosen_mdm": st.session_state.get(prefix + "_mdm", ""),
+        "reviewer_comment": st.session_state.get(prefix + "_comment", ""),
+    }
+    save_json_draft("matching_review_drafts", record_id, payload)
+
+
+def save_creation_draft_from_widgets(record_id, prefix):
+    field_names = ["product_name", "brand", "model_number", "colour", "product_group", "product_type",
+                   "source_url", "technology", "rechargeable", "battery_type", "charging_interface",
+                   "cleaning_modes", "movement_rate", "verification_notes"]
+    payload = {name: st.session_state.get(prefix + "_" + name, "") for name in field_names}
+    save_json_draft("product_creation_drafts", record_id, payload)
 
 
 def raw_dict(row):
@@ -1079,6 +1169,28 @@ def make_original_record_view(raw):
     return pd.DataFrame(rows)
 
 
+def render_dictionary_reference(field_key=None):
+    """Show every approved source term compactly, grouped under its standard value."""
+    if field_key:
+        ref = read_df("SELECT source_term,standard_value FROM term_dictionary WHERE field_key=? AND status='Approved' ORDER BY standard_value,source_term", (field_key,))
+    else:
+        ref = read_df("SELECT field_key,source_term,standard_value FROM term_dictionary WHERE status='Approved' AND field_key NOT IN ('product_name','model_number') ORDER BY field_key,standard_value,source_term")
+    if ref.empty:
+        st.caption("No approved Dictionary references are available for this field yet.")
+        return
+    if field_key:
+        grouped = ref.groupby("standard_value", dropna=False)
+        for standard, group in grouped:
+            aliases = " · ".join(str(v) for v in group.source_term.tolist())
+            st.markdown(f'<div class="reference-row"><span class="reference-key">{html_lib.escape(str(standard))}</span><span class="reference-aliases">{html_lib.escape(aliases)}</span></div>', unsafe_allow_html=True)
+    else:
+        for key, field_group in ref.groupby("field_key", sort=True):
+            st.markdown(f"**{html_lib.escape(FIELD_LABELS.get(key, key))}**")
+            for standard, group in field_group.groupby("standard_value", dropna=False):
+                aliases = " · ".join(str(v) for v in group.source_term.tolist())
+                st.markdown(f'<div class="reference-row"><span class="reference-key">{html_lib.escape(str(standard))}</span><span class="reference-aliases">{html_lib.escape(aliases)}</span></div>', unsafe_allow_html=True)
+
+
 init_db()
 # Incoming observations are automatically checked against approved dictionaries; verified rows flow into Matching.
 run_automatic_pipeline()
@@ -1092,7 +1204,7 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
     st.caption(f"OPERATIONS WORKSPACE · V{APP_VERSION}")
-    page = st.radio("NAVIGATION", ["Overview", "Data Intake", "Translation", "MDM & Matching", "Product Creation", "QC & Insights", "Ready for Use"])
+    page = st.radio("NAVIGATION", ["Overview", "Data Intake", "Translation", "MDM & Matching", "Product Creation", "QC & Insights", "Ready for Use"], key="main_navigation")
     st.divider()
     st.markdown("**Workspace**")
     st.caption("OPERATIONS WORKSPACE")
@@ -1160,7 +1272,7 @@ if page == "Overview":
 elif page == "Data Intake":
     hero("PHASE 1", "Data Intake", "Bring retailer observations into Raw Staging while preserving the original source values.")
     raw = read_df("SELECT * FROM raw_records WHERE COALESCE(translation_status,'') NOT LIKE 'Archived%' ORDER BY captured_at DESC")
-    subview = st.segmented_control("DATA INTAKE", ["Incoming Records", "Intake Dashboard", "CSV / Excel Import", "Live Crawl"], default="Intake Dashboard", key="data_intake_view", label_visibility="collapsed")
+    subview = persistent_segmented_control("DATA INTAKE", ["Incoming Records", "Intake Dashboard", "CSV / Excel Import", "Live Crawl"], default="Intake Dashboard", key="data_intake_view", label_visibility="collapsed")
     if subview == "Intake Dashboard":
         available_groups = sorted(x for x in raw.product_group.dropna().astype(str).unique().tolist() if x) if not raw.empty else ["Dental Care"]
         group_options = list(dict.fromkeys(available_groups + ["Beauty & Personal Care", "Home Appliances", "Consumer Electronics"]))
@@ -1460,19 +1572,10 @@ elif page == "Translation":
         pending = pending.iloc[0:0].copy()
     verified_n = int((raw.translation_status == "Verified").sum()) if not raw.empty else 0
     review_records = int(raw.translation_status.eq("Pending Human Review").sum()) if not raw.empty else 0
-    subview = st.segmented_control("TRANSLATION", ["Translation Overview", "Human Translation Review"], default="Translation Overview", key="translation_view")
+    subview = persistent_segmented_control("TRANSLATION", ["Translation Overview", "Human Translation Review"], default="Translation Overview", key="translation_view")
     if subview == "Translation Overview":
         metrics([item for item in [("Incoming Records",len(raw)),("Verified",verified_n),("Records On Hold",review_records),("Pending Dictionary Items",len(pending))] if int(item[1]) > 0])
-        run_col, info_col = st.columns([1,2])
-        with run_col:
-            if st.button("Run Translation", type="primary", use_container_width=True):
-                results = standardize_all_pending()
-                new_matches = run_auto_matching()
-                qc_summary = run_qc_validation()
-                st.success(f"Translation checked {len(results)} records. {len(new_matches)} new matching outcomes created and QC refreshed.")
-                st.rerun()
-        with info_col:
-            st.caption("Exact Dictionary lookup is automatic. Unknown terms remain in the review queue until an operator approves a mapping.")
+        st.caption("Dictionary lookup runs automatically when new records arrive and whenever an approved mapping changes. Only unmapped or uncertain terms are sent to Human Translation Review.")
         issue_groups = {}
         if not pending.empty:
             for field_key, group in pending.groupby("field_key"):
@@ -1489,19 +1592,16 @@ elif page == "Translation":
                 st.markdown(f'<div class="issue-card"><div class="operation-card-title">{html_lib.escape(issue_labels.get(field_key, FIELD_LABELS.get(field_key, field_key)))}</div><div class="operation-card-value">{count}</div><div class="operation-card-note">Dictionary items need review</div></div>', unsafe_allow_html=True)
             visible_issue_index += 1
         if not shown: st.success("No Dictionary issues are currently waiting for review.")
-        with st.expander("Dictionary Reference", expanded=False):
-            brand_dict = read_df("SELECT source_term,standard_value FROM term_dictionary WHERE field_key='brand' AND status='Approved' ORDER BY source_term")
-            feature_dict = read_df("SELECT field_key,source_term,standard_value FROM term_dictionary WHERE field_key!='brand' AND field_key!='product_name' AND status='Approved' ORDER BY field_key,source_term")
-            st.markdown("**Brand mappings**")
+        with st.expander("Dictionary Reference · all approved terms", expanded=False):
+            brand_dict = read_df("SELECT source_term,standard_value FROM term_dictionary WHERE field_key='brand' AND status='Approved' ORDER BY standard_value,source_term")
+            st.markdown("**Brand aliases → approved standard**")
             if brand_dict.empty: st.caption("No approved Brand mappings yet.")
             else:
-                for _, row in brand_dict.iterrows():
-                    st.markdown(f"- `{row.source_term}` → **{row.standard_value}**")
-            st.markdown("**Feature mappings**")
-            if feature_dict.empty: st.caption("No approved Feature mappings yet.")
-            else:
-                for _, row in feature_dict.iterrows():
-                    st.markdown(f"- `{FIELD_LABELS.get(row.field_key,row.field_key)}` · `{row.source_term}` → **{row.standard_value}**")
+                for standard, group in brand_dict.groupby("standard_value", dropna=False):
+                    aliases = " · ".join(str(v) for v in group.source_term.tolist())
+                    st.markdown(f'<div class="reference-row"><span class="reference-key">{html_lib.escape(str(standard))}</span><span class="reference-aliases">{html_lib.escape(aliases)}</span></div>', unsafe_allow_html=True)
+            st.markdown("**Feature aliases → approved standard**")
+            render_dictionary_reference()
         st.caption("Product Name is preserved as descriptive source text; Model Number is copied unchanged and is never translated.")
     else:
         if pending.empty:
@@ -1532,11 +1632,8 @@ elif page == "Translation":
                     d2.metric("Model Number", record.get("original_model_number") or "—")
                     d3.metric("Retailer", record.get("retailer") or "—")
                     if record.get("source_url"): st.link_button("Open source context", record["source_url"])
-                similar = read_df("SELECT source_term,standard_value FROM term_dictionary WHERE field_key=? AND status='Approved'", (item["field_key"],))
-                if not similar.empty:
-                    st.markdown("**Approved Dictionary references for this field**")
-                    for _, ref_row in similar.head(8).iterrows():
-                        st.markdown(f"- `{ref_row.source_term}` → **{ref_row.standard_value}**")
+                with st.expander("Approved Dictionary references · all terms", expanded=True):
+                    render_dictionary_reference(item["field_key"])
                 with st.form("approve_dictionary_mapping"):
                     standard_value = st.text_input("Approved English standard value", value=item.get("proposed_value", ""), placeholder="Enter the verified standard value")
                     reviewer_name = st.text_input("Reviewer", value="Operations Staff")
@@ -1553,7 +1650,7 @@ elif page == "Translation":
 
 # ================================= MDM & MATCHING =============================
 elif page == "MDM & Matching":
-    subview = st.segmented_control("MDM & MATCHING", ["MDM Catalogue", "Matching Overview", "Human Matching Review"], default="MDM Catalogue", key="matching_view")
+    subview = persistent_segmented_control("MDM & MATCHING", ["MDM Catalogue", "Matching Overview", "Human Matching Review"], default="MDM Catalogue", key="matching_view")
     raw = read_df("SELECT * FROM raw_records WHERE COALESCE(translation_status,'') NOT LIKE 'Archived%' ORDER BY captured_at DESC")
     masters = read_df("SELECT * FROM masters WHERE COALESCE(status,'') NOT LIKE 'Archived%' ORDER BY brand,model_number,colour")
     matching_groups = sorted(set((raw.product_group.fillna("Dental Care").astype(str).tolist() if not raw.empty else []) + (masters.product_group.fillna("Dental Care").astype(str).tolist() if not masters.empty else [])))
@@ -1614,38 +1711,47 @@ elif page == "MDM & Matching":
         with st.expander("Strict Python validation rules"):
             st.markdown("- Brand must match exactly.\n- Model Number must match exactly, including every suffix and separator.\n- Colour must match exactly.\n- Exactly one MDM candidate must satisfy all three fields.\n- Optional feature gaps do not independently block identity matching.")
     else:
-        hero("PHASE 3", "Human Matching Review", "Review the next pending case. Candidate comparison and the human decision are kept together.")
+        hero("PHASE 3", "Human Matching Review", "Resolve exceptions, save the decision, and send the next action to its Operations pool.")
         queue_events = events[events.decision.isin(["HUMAN_REVIEW","PRODUCT_CREATION_CANDIDATE","HOLD"])].copy() if not events.empty else pd.DataFrame()
         decided = read_df("SELECT record_id,decision FROM reviews WHERE decision IN ('LINK_EXISTING','SEND_TO_CREATION')")
         resolved = set(decided.record_id.tolist()) if not decided.empty else set()
-        if not queue_events.empty: queue_events = queue_events[~queue_events.record_id.isin(resolved)]
+        if not queue_events.empty:
+            queue_events = queue_events[~queue_events.record_id.isin(resolved)]
         queue_ids = queue_events.record_id.tolist() if not queue_events.empty else []
-        st.metric("Cases waiting for review", len(queue_ids))
+        pool = read_df("SELECT * FROM decision_pool ORDER BY updated_at DESC LIMIT 20")
+        pending_creation_count = int((pool.status == "Pending Product Creation").sum()) if not pool.empty else 0
+        sent_qc_count = int((pool.status == "Sent to QC").sum()) if not pool.empty else 0
+        waiting_evidence_count = int((pool.status == "Waiting for Additional Evidence").sum()) if not pool.empty else 0
+        status_metrics = [("Cases to Review", len(queue_ids)), ("Product Creation Pool", pending_creation_count), ("Sent to QC", sent_qc_count)]
+        metrics([x for x in status_metrics if int(x[1]) > 0])
         if not queue_ids:
-            st.success("No matching cases are waiting. Auto-Matched records bypass this queue and proceed to QC.")
+            st.success("No matching cases are waiting for a decision.")
         else:
             queue_index = int(st.session_state.get("matching_queue_index", 0)) % len(queue_ids)
             nav_prev, nav_label, nav_next = st.columns([1,3,1])
             with nav_prev:
-                if st.button("← Previous", disabled=len(queue_ids)<=1):
+                if st.button("← Previous", disabled=len(queue_ids)<=1, key="matching_prev_case"):
                     st.session_state["matching_queue_index"] = (queue_index - 1) % len(queue_ids); st.rerun()
-            with nav_label: st.caption(f"Case {queue_index+1} of {len(queue_ids)} · Oldest pending first")
+            with nav_label:
+                st.caption(f"Case {queue_index+1} of {len(queue_ids)} · oldest pending first")
             with nav_next:
-                if st.button("Next →", disabled=len(queue_ids)<=1):
+                if st.button("Next →", disabled=len(queue_ids)<=1, key="matching_next_case"):
                     st.session_state["matching_queue_index"] = (queue_index + 1) % len(queue_ids); st.rerun()
             selected_rid = queue_ids[queue_index]
             incoming = raw_dict(one("SELECT * FROM raw_records WHERE record_id=?", (selected_rid,)))
             group_masters = active_masters[active_masters.product_group.fillna("Dental Care").eq(str(incoming.get("product_group") or "Dental Care"))].copy() if not active_masters.empty else active_masters
             latest_event = one("SELECT * FROM match_events WHERE record_id=? ORDER BY created_at DESC LIMIT 1", (selected_rid,))
             evidence = json.loads(latest_event.get("evidence") or "{}") if latest_event else {}
+            review_reason = evidence.get("reason") or "The strict identity check could not confirm one unique MDM match."
             with st.container(border=True):
                 st.markdown(f"### {incoming.get('original_product_name') or incoming.get('product_name') or 'Product name unavailable'}")
-                st.caption(f"{incoming.get('retailer')} · {incoming.get('product_group','Dental Care')} · Translation: {incoming.get('translation_status')}")
+                st.caption(f"{incoming.get('retailer')} · {incoming.get('product_group','Dental Care')} · {incoming.get('record_id')}")
                 c1,c2,c3 = st.columns(3)
-                c1.metric("Brand",incoming.get("brand") or "Missing")
-                c2.metric("Model Number",incoming.get("model_number") or "Missing")
-                c3.metric("Colour",incoming.get("colour") or "Missing")
-                with st.expander("Original vs standardized source view", expanded=True):
+                c1.metric("Brand", incoming.get("brand") or "Missing")
+                c2.metric("Model Number", incoming.get("model_number") or "Missing")
+                c3.metric("Colour", incoming.get("colour") or "Missing")
+                st.info(f"**System review trigger:** {review_reason}")
+                with st.expander("Original vs standardized source view", expanded=False):
                     left,right = st.columns(2)
                     with left:
                         st.markdown("**Original source**")
@@ -1653,103 +1759,243 @@ elif page == "MDM & Matching":
                     with right:
                         st.markdown("**Standardized values**")
                         st.write({"Brand":incoming.get("brand"),"Model Number":incoming.get("model_number"),"Colour":incoming.get("colour")})
-                st.markdown("#### MDM candidate comparison & human decision")
+                st.markdown("#### MDM candidate & human decision")
                 candidates = evidence.get("candidates", [])
                 candidate_ids = [x.get("MDM ID") for x in candidates if x.get("MDM ID")]
+                available_ids = candidate_ids if candidate_ids else (group_masters.mdm_id.tolist() if not group_masters.empty else [])
                 if candidates:
                     for cand in candidates[:6]:
                         checks = f"Brand {cand.get('Brand Check')} · Model {cand.get('Model Check')} · Colour {cand.get('Colour Check')}"
-                        st.markdown(f'<div class="issue-card"><strong>{html_lib.escape(str(cand.get("Product Name","MDM candidate")))}</strong><div class="small-muted">{html_lib.escape(str(cand.get("MDM ID","")))} · {html_lib.escape(checks)}</div></div>', unsafe_allow_html=True)
+                        st.markdown(f'<div class="pool-card"><strong>{html_lib.escape(str(cand.get("Product Name","MDM candidate")))}</strong><div class="small-muted">{html_lib.escape(str(cand.get("MDM ID","")))} · {html_lib.escape(checks)}</div></div>', unsafe_allow_html=True)
                 else:
-                    st.warning("No matching candidate was found. Search the MDM Catalogue and verify search coverage before confirming a new product.")
-                with st.form("manual_match_review"):
-                    action = st.radio("Human decision", ["Link to an existing MDM product", "Confirm no existing product — send to Product Creation", "Hold / request more evidence"])
-                    available_ids = candidate_ids if candidate_ids else group_masters.mdm_id.tolist()
-                    chosen_mdm = st.selectbox("MDM candidate", [""] + list(dict.fromkeys(available_ids)), disabled=action != "Link to an existing MDM product")
-                    issue = st.selectbox("Issue field", ["Brand","Model Number","Colour","Multiple identity fields","Insufficient source information","Candidate ambiguity","Other"])
-                    root_cause = st.text_input("Why did automatic matching need review?")
-                    notes = st.text_area("Evidence and reviewer rationale *", placeholder="Explain the source evidence and why this decision is correct.")
-                    save = st.form_submit_button("Save human decision", type="primary")
-                if save:
-                    if not notes.strip(): st.error("Reviewer rationale is required.")
-                    elif action == "Link to an existing MDM product" and not chosen_mdm: st.error("Select an MDM product before linking.")
+                    st.caption("No potential candidate was returned. Confirm the MDM search scope and source evidence before routing a new-product request.")
+
+                draft = load_json_draft("matching_review_drafts", selected_rid)
+                prefix = "human_match_" + re.sub(r"[^A-Za-z0-9_]+", "_", selected_rid)
+                action_key, mdm_key, comment_key = prefix+"_action", prefix+"_mdm", prefix+"_comment"
+                action_options = ["Link to an existing MDM product", "Confirm no existing product — send to Product Creation", "Hold / request more evidence"]
+                if action_key not in st.session_state:
+                    st.session_state[action_key] = draft.get("action", action_options[2])
+                if st.session_state.get(action_key) not in action_options:
+                    st.session_state[action_key] = action_options[2]
+                if mdm_key not in st.session_state:
+                    st.session_state[mdm_key] = draft.get("chosen_mdm", "") if draft.get("chosen_mdm", "") in available_ids else ""
+                if comment_key not in st.session_state:
+                    st.session_state[comment_key] = draft.get("reviewer_comment", "")
+                if st.session_state.get(mdm_key) not in [""] + available_ids:
+                    st.session_state[mdm_key] = ""
+                st.markdown("**Decision**")
+                st.radio("Human decision", action_options, key=action_key, label_visibility="collapsed",
+                         on_change=save_matching_draft_from_widgets, args=(selected_rid, prefix))
+                decision_value = st.session_state[action_key]
+                chosen_mdm = st.selectbox("MDM candidate", [""] + list(dict.fromkeys(available_ids)), key=mdm_key,
+                                          disabled=decision_value != action_options[0],
+                                          format_func=lambda x: "Select MDM product" if not x else next((str(m.get("product_name"))+" · "+x for m in group_masters.to_dict("records") if m.get("mdm_id")==x), x),
+                                          on_change=save_matching_draft_from_widgets, args=(selected_rid, prefix))
+                reviewer_comment = st.text_area("Reviewer comment / evidence", key=comment_key,
+                                                placeholder="Add source evidence, verification comments or why this decision is appropriate.",
+                                                on_change=save_matching_draft_from_widgets, args=(selected_rid, prefix))
+                draft_status = one("SELECT updated_at FROM matching_review_drafts WHERE record_id=?", (selected_rid,))
+                if draft_status:
+                    st.markdown(f'<span class="draft-status">Draft saved automatically · {html_lib.escape(str(draft_status["updated_at"]))}</span>', unsafe_allow_html=True)
+                if st.button("Save decision to Operations Pool", type="primary", key=f"save_match_decision_{selected_rid}"):
+                    decision = {action_options[0]:"LINK_EXISTING", action_options[1]:"SEND_TO_CREATION", action_options[2]:"HOLD"}[decision_value]
+                    comment = str(reviewer_comment or "").strip()
+                    if not comment:
+                        st.error("Add a short reviewer comment or source evidence before saving.")
+                    elif decision == "LINK_EXISTING" and not chosen_mdm:
+                        st.error("Select an MDM product before linking.")
                     else:
-                        decision = {"Link to an existing MDM product":"LINK_EXISTING","Confirm no existing product — send to Product Creation":"SEND_TO_CREATION","Hold / request more evidence":"HOLD"}[action]
+                        issue_fields = []
+                        for key,label in [("brand","Brand"),("model_number","Model Number"),("colour","Colour")]:
+                            if not is_captured(incoming.get(key)):
+                                issue_fields.append(label + " missing")
+                        if not issue_fields and candidates:
+                            chosen_candidate = next((x for x in candidates if x.get("MDM ID")==chosen_mdm), None)
+                            if chosen_candidate:
+                                for key,label in [("Brand Check","Brand"),("Model Check","Model Number"),("Colour Check","Colour")]:
+                                    if chosen_candidate.get(key) != "Match": issue_fields.append(label + " conflict")
+                        issue_field = "; ".join(issue_fields) or ("Candidate ambiguity" if len(candidate_ids)>1 else "Matching review")
                         if decision == "LINK_EXISTING":
                             chosen = one("SELECT * FROM masters WHERE mdm_id=?", (chosen_mdm,))
-                            checks = {k:(is_captured(incoming.get(k)) and is_captured(chosen.get(k)) and norm(incoming.get(k))==norm(chosen.get(k))) for k in ("brand","model_number","colour")}
+                            checks = {k:(bool(chosen) and is_captured(incoming.get(k)) and is_captured(chosen.get(k)) and norm(incoming.get(k))==norm(chosen.get(k))) for k in ("brand","model_number","colour")}
                             if not all(checks.values()):
                                 failed_fields = [k.replace("_"," ").title() for k,v in checks.items() if not v]
                                 st.error("Python validation failed: " + ", ".join(failed_fields) + " do not exactly match. The case remains in Human Review.")
                             else:
-                                write("INSERT INTO reviews VALUES (?,?,?,?,?,?,?,?)", ("REV-"+uuid.uuid4().hex[:10],selected_rid,decision,chosen_mdm,issue,root_cause,notes,now_utc()))
-                                write("INSERT INTO match_events VALUES (?,?,?,?,?,?)", ("MATCH-"+uuid.uuid4().hex[:10],selected_rid,"HUMAN_MATCH",chosen_mdm,json.dumps({"reviewed_by_human":True,"python_validation":"PASS","identity_checks":checks,"reviewer_notes":notes}),now_utc()))
-                                write("INSERT INTO feedback VALUES (?,?,?,?,?,?,?)", ("FDB-"+uuid.uuid4().hex[:10],selected_rid,issue,root_cause or "Human reviewer resolved a matching exception.","Review the extraction / dictionary / decision rule and test before release.",f"Add {selected_rid} to the regression set.",now_utc()))
+                                write("INSERT INTO reviews VALUES (?,?,?,?,?,?,?,?)", ("REV-"+uuid.uuid4().hex[:10],selected_rid,decision,chosen_mdm,issue_field,review_reason,comment,now_utc()))
+                                write("INSERT INTO match_events VALUES (?,?,?,?,?,?)", ("MATCH-"+uuid.uuid4().hex[:10],selected_rid,"HUMAN_MATCH",chosen_mdm,json.dumps({"reviewed_by_human":True,"python_validation":"PASS","identity_checks":checks,"reviewer_notes":comment}, ensure_ascii=False),now_utc()))
+                                pool_payload = {"reviewer_comment":comment,"review_reason":review_reason,"issue_field":issue_field,"reviewed_by":"Operations Staff"}
+                                write("INSERT INTO decision_pool(record_id,decision,mdm_id,payload_json,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(record_id) DO UPDATE SET decision=excluded.decision,mdm_id=excluded.mdm_id,payload_json=excluded.payload_json,status=excluded.status,updated_at=excluded.updated_at",
+                                      (selected_rid,decision,chosen_mdm,json.dumps(pool_payload,ensure_ascii=False),"Sent to QC",now_utc(),now_utc()))
+                                write("INSERT INTO feedback VALUES (?,?,?,?,?,?,?)", ("FDB-"+uuid.uuid4().hex[:10],selected_rid,issue_field,review_reason,"Human reviewer linked to the exact MDM identity; Python validation passed.",f"Retain {selected_rid} as a reviewed example.",now_utc()))
                                 run_qc_validation()
-                                st.success("Human decision passed the independent Python identity check and was sent to QC."); st.rerun()
+                                st.success("Decision saved to the Operations Pool and sent to QC.")
+                                st.session_state["matching_queue_index"] = 0
+                                st.rerun()
                         else:
-                            write("INSERT INTO reviews VALUES (?,?,?,?,?,?,?,?)", ("REV-"+uuid.uuid4().hex[:10],selected_rid,decision,"",issue,root_cause,notes,now_utc()))
+                            write("INSERT INTO reviews VALUES (?,?,?,?,?,?,?,?)", ("REV-"+uuid.uuid4().hex[:10],selected_rid,decision,"",issue_field,review_reason,comment,now_utc()))
                             event_decision = "SEND_TO_CREATION" if decision == "SEND_TO_CREATION" else "HOLD"
-                            write("INSERT INTO match_events VALUES (?,?,?,?,?,?)", ("MATCH-"+uuid.uuid4().hex[:10],selected_rid,event_decision,"",json.dumps({"reviewed_by_human":True,"reviewer_notes":notes,"python_validation":"N/A"}),now_utc()))
-                            st.success("Case status updated."); st.rerun()
+                            write("INSERT INTO match_events VALUES (?,?,?,?,?,?)", ("MATCH-"+uuid.uuid4().hex[:10],selected_rid,event_decision,"",json.dumps({"reviewed_by_human":True,"reviewer_notes":comment,"review_reason":review_reason,"python_validation":"N/A"},ensure_ascii=False),now_utc()))
+                            pool_status = "Pending Product Creation" if decision == "SEND_TO_CREATION" else "Waiting for Additional Evidence"
+                            pool_payload = {"reviewer_comment":comment,"review_reason":review_reason,"issue_field":issue_field,"reviewed_by":"Operations Staff"}
+                            write("INSERT INTO decision_pool(record_id,decision,mdm_id,payload_json,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(record_id) DO UPDATE SET decision=excluded.decision,mdm_id=excluded.mdm_id,payload_json=excluded.payload_json,status=excluded.status,updated_at=excluded.updated_at",
+                                  (selected_rid,decision,"",json.dumps(pool_payload,ensure_ascii=False),pool_status,now_utc(),now_utc()))
+                            if decision == "SEND_TO_CREATION":
+                                st.success("Saved to the Product Creation Pool. The next operator can open Product Creation and continue with the prefilled source details.")
+                            else:
+                                st.success("Saved to the evidence follow-up pool. The case remains available for further review.")
+                            st.session_state["matching_queue_index"] = 0
+                            st.rerun()
+
+        # The pool is the hand-off area: decisions are durable and visible after leaving this page.
+        st.markdown("#### Saved decision pool")
+        saved_pool = read_df("SELECT * FROM decision_pool ORDER BY updated_at DESC LIMIT 12")
+        if not saved_pool.empty:
+            pool_status_counts = saved_pool.status.value_counts().to_dict()
+            pool_cards = [(label, int(count)) for label,count in pool_status_counts.items() if int(count)>0]
+            metrics(pool_cards)
+            with st.expander("Recent hand-offs and decisions", expanded=False):
+                for _, pool_item in saved_pool.iterrows():
+                    src_item = one("SELECT original_product_name,retailer,product_group FROM raw_records WHERE record_id=?", (pool_item.record_id,)) or {}
+                    try: pool_payload = json.loads(pool_item.payload_json or "{}")
+                    except Exception: pool_payload = {}
+                    st.markdown(f'<div class="pool-card"><strong>{html_lib.escape(str(src_item.get("original_product_name") or pool_item.record_id))}</strong><div class="small-muted">{html_lib.escape(str(src_item.get("retailer") or ""))} · {html_lib.escape(str(pool_item.status))} · {html_lib.escape(str(pool_item.updated_at))}</div><div class="small-muted">{html_lib.escape(str(pool_payload.get("reviewer_comment") or ""))}</div></div>', unsafe_allow_html=True)
+        else:
+            st.caption("Saved human decisions will appear here with their next-action status.")
 
 elif page == "Product Creation":
-    hero("PHASE 4", "Product Creation", "Create a new MDM Master only after Matching confirms no existing product is present.")
+    hero("PHASE 4", "Product Creation", "Continue human-confirmed new-product requests from the saved Matching decision pool.")
     masters = read_df("SELECT * FROM masters WHERE COALESCE(status,'') NOT LIKE 'Archived%'")
-    pending = masters[masters.status == "Pending Approval"]
-    approved = masters[masters.status.isin(["Approved", "Ready for Use", "Ready for Use with Warnings"]) ]
-    creation_events=read_df("SELECT * FROM match_events WHERE decision IN ('PRODUCT_CREATION_CANDIDATE','SEND_TO_CREATION') ORDER BY created_at DESC")
-    metrics([item for item in [("Approved Products",len(approved),"Existing approved MDM master records."),("Pending Approval",len(pending),"New product drafts awaiting approval."),("Creation Queue",len(creation_events),"Human-confirmed new product candidates."),("Required Identity Fields","3","Brand · Model Number · Colour.")] if int(item[1]) > 0])
-    raw = read_df("SELECT * FROM raw_records WHERE translation_status='Verified' ORDER BY captured_at DESC")
-    choices = ["Manual entry"] + raw.record_id.tolist()
-    selection = st.selectbox("Start from a Translation-Verified incoming record", choices, format_func=lambda v: "Manual entry" if v == "Manual entry" else f"{raw.loc[raw.record_id == v, 'product_name'].iloc[0] or v} · {v}")
+    pending = masters[masters.status == "Pending Approval"] if not masters.empty else pd.DataFrame()
+    approved = masters[masters.status.isin(["Approved", "Ready for Use", "Ready for Use with Warnings"])] if not masters.empty else pd.DataFrame()
+    creation_queue = read_df("""SELECT dp.record_id,dp.status,dp.updated_at,dp.payload_json,
+        rr.original_product_name,rr.retailer,rr.product_group,rr.product_name,rr.brand,rr.model_number,rr.colour,
+        rr.source_url,rr.product_type,rr.technology,rr.rechargeable,rr.battery_type,rr.cleaning_modes,
+        rr.charging_interface,rr.movement_rate
+        FROM decision_pool dp JOIN raw_records rr ON rr.record_id=dp.record_id
+        WHERE dp.status='Pending Product Creation' ORDER BY dp.updated_at""")
+    metrics([item for item in [("Approved Products",len(approved)),("Pending MDM Approval",len(pending)),("Product Creation Pool",len(creation_queue))] if int(item[1])>0])
+    if not creation_queue.empty:
+        st.markdown("#### Requests ready for product creation")
+        for _, qrow in creation_queue.iterrows():
+            try: qpayload=json.loads(qrow.payload_json or "{}")
+            except Exception: qpayload={}
+            st.markdown(f'<div class="pool-card"><strong>{html_lib.escape(str(qrow.original_product_name or qrow.record_id))}</strong><div class="small-muted">{html_lib.escape(str(qrow.retailer or ""))} · {html_lib.escape(str(qrow.product_group or "Dental Care"))} · {html_lib.escape(str(qrow.status))}</div><div class="small-muted">Matching comment: {html_lib.escape(str(qpayload.get("reviewer_comment") or "—"))}</div></div>',unsafe_allow_html=True)
+    else:
+        st.info("No human-confirmed requests are waiting for Product Creation. Confirm a new-product request in Human Matching Review to add it here.")
+
+    choices = ["Manual entry"] + (creation_queue.record_id.tolist() if not creation_queue.empty else [])
+    saved_selection = st.session_state.get("_saved_creation_queue_selection", choices[1] if len(choices)>1 else "Manual entry")
+    if saved_selection not in choices: saved_selection = choices[1] if len(choices)>1 else "Manual entry"
+    if "creation_queue_selection" not in st.session_state:
+        st.session_state["creation_queue_selection"] = saved_selection
+    selection = st.selectbox("Work on request", choices,
+        format_func=lambda v: "Manual entry" if v=="Manual entry" else f"{creation_queue.loc[creation_queue.record_id==v,'original_product_name'].iloc[0]} · {v}",
+        key="creation_queue_selection", on_change=remember_segmented_value, args=("creation_queue_selection",))
     src = raw_dict(one("SELECT * FROM raw_records WHERE record_id=?", (selection,))) if selection != "Manual entry" else None
-    creation_route = one("SELECT decision FROM match_events WHERE record_id=? ORDER BY created_at DESC LIMIT 1", (selection,)) if src else None
-    creation_route_ok = bool(creation_route and creation_route["decision"] in {"PRODUCT_CREATION_CANDIDATE", "SEND_TO_CREATION"}) if src else True
-    if src and not creation_route_ok:
-        st.warning("This record has not been confirmed for Product Creation. Complete Matching review first.")
-    with st.expander("＋ Create new MDM product", expanded=True):
+    creation_record_key = selection if src else "MANUAL-ENTRY"
+    creation_prefix = "creation_" + re.sub(r"[^A-Za-z0-9_]+", "_", creation_record_key)
+    saved_creation = load_json_draft("product_creation_drafts", creation_record_key)
+    latest_human_review = one("SELECT notes FROM reviews WHERE record_id=? AND decision='SEND_TO_CREATION' ORDER BY created_at DESC LIMIT 1", (selection,)) if src else None
+    initial_notes = (latest_human_review or {}).get("notes", "")
+    defaults = {
+        "product_name": (src.get("product_name") or src.get("original_product_name") or "") if src else "",
+        "brand": (src.get("brand") or "") if src else "",
+        "model_number": (src.get("model_number") or src.get("original_model_number") or "") if src else "",
+        "colour": (src.get("colour") or "") if src else "",
+        "product_group": (src.get("product_group") or "Dental Care") if src else "Dental Care",
+        "product_type": (src.get("product_type") or "Electric Toothbrush") if src else "Electric Toothbrush",
+        "source_url": (src.get("source_url") or "") if src else "",
+        "technology": (src.get("technology") or "Not Disclosed") if src else "Not Disclosed",
+        "rechargeable": (src.get("rechargeable") or "Not Disclosed") if src else "Not Disclosed",
+        "battery_type": (src.get("battery_type") or "Not Disclosed") if src else "Not Disclosed",
+        "charging_interface": (src.get("charging_interface") or "Not Disclosed") if src else "Not Disclosed",
+        "cleaning_modes": (src.get("cleaning_modes") or "") if src else "",
+        "movement_rate": (src.get("movement_rate") or "Not Disclosed") if src else "Not Disclosed",
+        "verification_notes": initial_notes,
+    }
+    for field_name, default_value in defaults.items():
+        widget_key=creation_prefix+"_"+field_name
+        if widget_key not in st.session_state:
+            st.session_state[widget_key]=saved_creation.get(field_name,default_value)
+    product_groups=["Dental Care","Beauty & Personal Care","Home Appliances","Consumer Electronics"]
+    product_types=["Electric Toothbrush","Water Flosser","Toothpaste","Replacement Brush Head","Accessory","Promotional Gift","Other"]
+    pfx_callback=lambda: save_creation_draft_from_widgets(creation_record_key,creation_prefix)
+    st.markdown("#### MDM Master details")
+    if src:
+        st.caption("Values are prefilled from the Translation-Verified source. Matching comments are carried into Verification Notes.")
+    f1,f2=st.columns(2)
+    with f1:
+        pname=st.text_input("Product Name *",key=creation_prefix+"_product_name",on_change=pfx_callback)
+        brand=st.text_input("Brand *",key=creation_prefix+"_brand",on_change=pfx_callback)
+        model=st.text_input("Model Number *",key=creation_prefix+"_model_number",on_change=pfx_callback)
+        colour=st.text_input("Colour *",key=creation_prefix+"_colour",on_change=pfx_callback)
+    with f2:
+        saved_pg=st.session_state[creation_prefix+"_product_group"]
+        if saved_pg not in product_groups:
+            saved_pg="Dental Care"
+            st.session_state[creation_prefix+"_product_group"]=saved_pg
+        product_group=st.selectbox("Product Group",product_groups,key=creation_prefix+"_product_group",on_change=pfx_callback)
+        saved_pt=st.session_state[creation_prefix+"_product_type"]
+        if saved_pt not in product_types:
+            saved_pt="Other"
+            st.session_state[creation_prefix+"_product_type"]=saved_pt
+        ptype=st.selectbox("Product Type",product_types,key=creation_prefix+"_product_type",on_change=pfx_callback)
+        source_url=st.text_input("Primary Source URL *",key=creation_prefix+"_source_url",on_change=pfx_callback)
+    st.markdown("**Product attributes**")
+    a,b,c=st.columns(3)
+    with a:
+        tech_options=["Not Disclosed","Sonic","Oscillating-Rotating","Other"]
+        saved_tech=st.session_state[creation_prefix+"_technology"]
+        if saved_tech not in tech_options: tech_options.append(saved_tech)
+        tech=st.selectbox("Brushing Technology",tech_options,key=creation_prefix+"_technology",on_change=pfx_callback)
+        rechargeable_options=["Not Disclosed","Yes","No"]
+        saved_rechargeable=st.session_state[creation_prefix+"_rechargeable"]
+        if saved_rechargeable not in rechargeable_options: rechargeable_options.append(saved_rechargeable)
+        rechargeable=st.selectbox("Rechargeable",rechargeable_options,key=creation_prefix+"_rechargeable",on_change=pfx_callback)
+    with b:
+        battery_options=["Not Disclosed","Lithium-ion","Other"]
+        saved_battery=st.session_state[creation_prefix+"_battery_type"]
+        if saved_battery not in battery_options: battery_options.append(saved_battery)
+        battery=st.selectbox("Battery Type",battery_options,key=creation_prefix+"_battery_type",on_change=pfx_callback)
+        charging_options=["Not Disclosed","USB-C","USB-A","Charging Base/Stand","Other"]
+        saved_charging=st.session_state[creation_prefix+"_charging_interface"]
+        if saved_charging not in charging_options: charging_options.append(saved_charging)
+        charging=st.selectbox("Charging Interface",charging_options,key=creation_prefix+"_charging_interface",on_change=pfx_callback)
+    with c:
+        modes=st.text_input("Cleaning Modes",key=creation_prefix+"_cleaning_modes",on_change=pfx_callback,placeholder="Daily Clean; Sensitive")
+        rate=st.text_input("Movement Rate",key=creation_prefix+"_movement_rate",on_change=pfx_callback)
+    evidence=st.text_area("Verification notes / source evidence *",key=creation_prefix+"_verification_notes",on_change=pfx_callback,placeholder="Reviewer comments are carried here. Add any additional verification evidence.")
+    draft_saved=one("SELECT updated_at FROM product_creation_drafts WHERE record_id=?",(creation_record_key,))
+    if draft_saved:
+        st.markdown(f'<span class="draft-status">Draft saved automatically · {html_lib.escape(str(draft_saved["updated_at"]))}</span>',unsafe_allow_html=True)
+    if st.button("Create MDM draft",type="primary",key=f"create_mdm_draft_{creation_record_key}"):
+        missing=[label for label,val in [("Product Name",pname),("Brand",brand),("Model Number",model),("Colour",colour),("Primary Source URL",source_url),("Verification notes",evidence)] if not str(val or "").strip()]
+        duplicate=read_df("SELECT mdm_id FROM masters WHERE COALESCE(product_group,'Dental Care')=? AND lower(trim(brand))=? AND lower(trim(model_number))=? AND lower(trim(colour))=?",(product_group,norm(brand),norm(model),norm(colour))) if not missing else pd.DataFrame()
+        routed_ok=True
         if src:
-            st.caption("The verified source values are prefilled. Confirm identity and supporting evidence before submitting a draft.")
-        with st.form("create_product"):
-            c1,c2=st.columns(2)
-            with c1:
-                pname=st.text_input("Product Name *",value=src["product_name"] if src else "")
-                brand=st.text_input("Brand *",value=src["brand"] if src else "")
-                model=st.text_input("Model Number *",value=src["model_number"] if src else "")
-            with c2:
-                colour=st.text_input("Colour *",value=src["colour"] if src else "")
-                product_group=st.selectbox("Product Group",["Dental Care","Beauty & Personal Care","Home Appliances","Consumer Electronics"],index=["Dental Care","Beauty & Personal Care","Home Appliances","Consumer Electronics"].index(src.get("product_group","Dental Care")) if src and src.get("product_group","Dental Care") in ["Dental Care","Beauty & Personal Care","Home Appliances","Consumer Electronics"] else 0)
-                ptype=st.selectbox("Product Type",["Electric Toothbrush","Water Flosser","Toothpaste","Replacement Brush Head","Accessory","Other"])
-                source_url=st.text_input("Primary Source URL *",value=src["source_url"] if src else "")
-            st.markdown("**Product features**")
-            a,b,c=st.columns(3)
-            with a:
-                tech=st.selectbox("Brushing Technology",["Not Disclosed","Sonic","Oscillating-Rotating","Other"])
-                rechargeable=st.selectbox("Rechargeable",["Not Disclosed","Yes","No"])
-            with b:
-                battery=st.selectbox("Battery Type",["Not Disclosed","Lithium-ion","Other"])
-                charging=st.selectbox("Charging Interface",["Not Disclosed","USB-C","USB-A","Charging Base/Stand","Other"])
-            with c:
-                modes=st.text_input("Cleaning Modes",value=src.get("cleaning_modes","") if src else "",placeholder="Daily Clean; Sensitive")
-                rate=st.text_input("Movement Rate",value=src.get("movement_rate","Not Disclosed") if src else "Not Disclosed")
-            evidence=st.text_area("Verification notes *",placeholder="Confirm where Brand, Model Number, Colour and features were verified.")
-            submit=st.form_submit_button("Create MDM draft",type="primary")
-        if submit:
-            missing=[label for label,val in [("Product Name",pname),("Brand",brand),("Model Number",model),("Colour",colour),("Primary Source URL",source_url),("Verification notes",evidence)] if not str(val or "").strip()]
-            duplicate=read_df("SELECT mdm_id FROM masters WHERE lower(trim(brand))=? AND lower(trim(model_number))=? AND lower(trim(colour))=?",(norm(brand),norm(model),norm(colour))) if not missing else pd.DataFrame()
-            if missing: st.error("Missing mandatory fields: "+", ".join(missing))
-            elif not source_url.startswith(("http://","https://")): st.error("Enter a valid http(s) source URL.")
-            elif not duplicate.empty: st.error("A Master Record with the same Brand + Model Number + Colour already exists. Return to Matching.")
-            elif src and not creation_route_ok: st.error("This record has not been routed to Product Creation by Matching.")
-            else:
-                mid="MDM-"+uuid.uuid4().hex[:8].upper()
-                write("INSERT INTO masters (mdm_id,product_name,brand,model_number,colour,product_type,technology,rechargeable,battery_type,cleaning_modes,charging_interface,movement_rate,source_url,creation_notes,status,created_at,approved_at,product_group) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(mid,pname.strip(),brand.strip(),model.strip(),colour.strip(),ptype,tech,rechargeable,battery,modes.strip() or "Not Disclosed",charging,rate.strip() or "Not Disclosed",source_url.strip(),evidence.strip(),"Pending Approval",now_utc(),"",product_group))
-                write("INSERT INTO feedback VALUES (?,?,?,?,?,?,?)",("FDB-"+uuid.uuid4().hex[:10],selection if src else mid,"Product Creation","New MDM draft submitted for human approval.","Validate identity attributes, source evidence, standard values and possible duplicates before approval.","Run Product Data QC after approval.",now_utc()))
-                st.success(f"Draft created: {mid}. It is Pending Approval and not yet Ready for Use."); st.rerun()
-    st.markdown("**Approval queue**")
+            route=one("SELECT status FROM decision_pool WHERE record_id=?",(selection,))
+            routed_ok=bool(route and route.get("status")=="Pending Product Creation")
+        if missing: st.error("Missing mandatory fields: "+", ".join(missing))
+        elif not source_url.startswith(("http://","https://")): st.error("Enter a valid http(s) source URL.")
+        elif not duplicate.empty: st.error("A Master Record with the same Product Group + Brand + Model Number + Colour already exists. Return to Matching.")
+        elif not routed_ok: st.error("This record is not waiting in the Product Creation Pool. Save the Human Matching decision first.")
+        else:
+            mid="MDM-"+uuid.uuid4().hex[:8].upper()
+            write("INSERT INTO masters (mdm_id,product_name,brand,model_number,colour,product_type,technology,rechargeable,battery_type,cleaning_modes,charging_interface,movement_rate,source_url,creation_notes,status,created_at,approved_at,product_group) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                  (mid,pname.strip(),brand.strip(),model.strip(),colour.strip(),ptype,tech,rechargeable,battery,modes.strip() or "Not Disclosed",charging,rate.strip() or "Not Disclosed",source_url.strip(),evidence.strip(),"Pending Approval",now_utc(),"",product_group))
+            write("INSERT INTO feedback VALUES (?,?,?,?,?,?,?)",("FDB-"+uuid.uuid4().hex[:10],selection if src else mid,"Product Creation","New MDM draft submitted for human approval.","Validate identity attributes, source evidence, standard values and possible duplicates before approval.","Run Product Data QC after approval.",now_utc()))
+            if src:
+                write("UPDATE decision_pool SET status='MDM Draft Created',mdm_id=?,updated_at=? WHERE record_id=?",(mid,now_utc(),selection))
+            write("DELETE FROM product_creation_drafts WHERE record_id=?",(creation_record_key,))
+            st.success(f"Draft created: {mid}. It is Pending Approval and not yet Ready for Use.")
+            st.rerun()
+
+    st.markdown("#### MDM approval queue")
     pending=read_df("SELECT * FROM masters WHERE status='Pending Approval' ORDER BY created_at DESC")
-    if pending.empty: st.caption("No new MDM drafts are waiting for approval.")
+    if pending.empty:
+        st.caption("No new MDM drafts are waiting for approval.")
     else:
         mid=st.selectbox("Product draft",pending.mdm_id.tolist(),format_func=lambda x:f"{pending.loc[pending.mdm_id==x,'product_name'].iloc[0]} · {x}")
         draft=one("SELECT * FROM masters WHERE mdm_id=?",(mid,))
@@ -1760,7 +2006,8 @@ elif page == "Product Creation":
             if st.button("Approve into MDM",type="primary",disabled=not confirm,key=f"approve_mdm_{mid}"):
                 write("UPDATE masters SET status='Approved',approved_at=? WHERE mdm_id=?",(now_utc(),mid))
                 run_qc_validation()
-                st.success(f"{mid} approved and sent to QC."); st.rerun()
+                st.success(f"{mid} approved and sent to QC.")
+                st.rerun()
 
 # ============================== QC & INSIGHTS ================================
 elif page == "QC & Insights":
